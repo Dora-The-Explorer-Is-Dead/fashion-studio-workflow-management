@@ -8,7 +8,7 @@ CREATE TABLE customer (
 
 CREATE TABLE measurement (
     measurement_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    customer_id INTEGER NOT NULL,
+    wearer_id INTEGER NOT NULL,
     measurement_date DATE NOT NULL DEFAULT CURRENT_DATE,
 
     chest NUMERIC(6,2),
@@ -19,9 +19,9 @@ CREATE TABLE measurement (
     shirt_length NUMERIC(6,2),
     notes TEXT,
 
-    CONSTRAINT fk_measurement_customer
-        FOREIGN KEY (customer_id)
-        REFERENCES customer(customer_id),
+    CONSTRAINT fk_measurement_wearer
+        FOREIGN KEY (wearer_id)
+        REFERENCES wearer(wearer_id),
 
     CONSTRAINT chk_measurement_positive
         CHECK (
@@ -33,3 +33,9 @@ CREATE TABLE measurement (
             (shirt_length IS NULL OR shirt_length > 0)
         )
 );
+
+CREATE TABLE wearer (
+    wearer_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    full_name VARCHAR(100) NOT NULL,
+    notes TEXT
+); 
