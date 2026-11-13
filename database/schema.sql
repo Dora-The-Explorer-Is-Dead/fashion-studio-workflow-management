@@ -39,3 +39,10 @@ CREATE TABLE wearer (
     full_name VARCHAR(100) NOT NULL,
     notes TEXT
 ); 
+
+CREATE TABLE collection (
+    collection_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    collection_name VARCHAR(150) NOT NULL UNIQUE,
+    launch_date DATE,
+    description TEXT
+);
