@@ -78,3 +78,20 @@ CREATE TABLE size_chart (
 CREATE UNIQUE INDEX uq_single_standard_chart 
 ON size_chart (is_standard)
 WHERE is_standard = TRUE;
+
+CREATE TABLE size_chart_size (
+    size_chart_size_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    size_chart_id INTEGER NOT NULL,
+    size_label VARCHAR(50) NOT NULL,
+    measurements JSONB NOT NULL DEFAULT '{}'::jsonb,
+
+    CONSTRAINT fk_size_chart_size_chart
+        FOREIGN KEY (size_chart_id)
+        REFERENCES size_chart(size_chart_id),
+
+    CONSTRAINT uq_chart_size_label
+        UNIQUE (size_chart_id, size_label),
+
+    CONSTRAINT chk_measurement_object
+        CHECK (jsonb_typeof(measurements) = 'object')
+)
