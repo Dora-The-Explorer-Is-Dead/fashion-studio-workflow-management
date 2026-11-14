@@ -47,25 +47,6 @@ CREATE TABLE collection (
     description TEXT
 );
 
-CREATE TABLE article (
-    article_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    collection_id INTEGER NOT NULL,
-    article_name VARCHAR(150) NOT NULL,
-    sku VARCHAR(50) NOT NULL UNIQUE,
-    description TEXT,
-    base_price NUMERIC(12,2),
-    is_active BOOLEAN NOT NULL DEFAULT TRUE,
-
-    CONSTRAINT fk_article_collection
-        FOREIGN KEY (collection_id)
-        REFERENCES collection(collection_id),
-
-    CONSTRAINT chk_article_price
-        CHECK (
-            base_price IS NULL OR base_price >= 0
-        )
-);
-
 CREATE TABLE size_chart (
     size_chart_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     chart_name VARCHAR(150) NOT NULL UNIQUE,
@@ -78,6 +59,30 @@ CREATE TABLE size_chart (
 CREATE UNIQUE INDEX uq_single_standard_chart 
 ON size_chart (is_standard)
 WHERE is_standard = TRUE;
+
+CREATE TABLE article (
+    article_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    collection_id INTEGER NOT NULL,
+    article_name VARCHAR(150) NOT NULL,
+    sku VARCHAR(50) NOT NULL UNIQUE,
+    description TEXT,
+    base_price NUMERIC(12,2),
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    size_chart_id INTEGER NOT NULL,
+
+    CONSTRAINT fk_article_collection
+        FOREIGN KEY (collection_id)
+        REFERENCES collection(collection_id),
+
+    CONSTRAINT chk_article_price
+        CHECK (
+            base_price IS NULL OR base_price >= 0
+        )
+
+    CONSTRAINT fk_article_size_chart
+        FOREIGN KEY (size_chart_id)
+        REFERENCES size_chart(size_chart_id)
+);
 
 CREATE TABLE size_chart_size (
     size_chart_size_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -94,4 +99,4 @@ CREATE TABLE size_chart_size (
 
     CONSTRAINT chk_measurement_object
         CHECK (jsonb_typeof(measurements) = 'object')
-)
+);
