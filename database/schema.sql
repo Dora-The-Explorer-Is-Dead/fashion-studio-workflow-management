@@ -25,12 +25,12 @@ CREATE TABLE measurement (
 
     CONSTRAINT chk_measurement_positive
         CHECK (
-            (chest IS NULL OR chest > 0) AND
-            (waist IS NULL OR waist > 0) AND
-            (hip IS NULL OR hip > 0) AND
-            (shoulder IS NULL OR shoulder > 0) AND
-            (sleeve_length IS NULL OR shoulder > 0) AND
-            (shirt_length IS NULL OR shirt_length > 0)
+            (chest IS NULL OR chest >= 0) AND
+            (waist IS NULL OR waist >= 0) AND
+            (hip IS NULL OR hip >= 0) AND
+            (shoulder IS NULL OR shoulder >= 0) AND
+            (sleeve_length IS NULL OR shoulder >= 0) AND
+            (shirt_length IS NULL OR shirt_length >= 0)
         )
 );
 
@@ -100,3 +100,29 @@ CREATE TABLE size_chart_size (
     CONSTRAINT chk_measurement_object
         CHECK (jsonb_typeof(measurements) = 'object')
 );
+
+CREATE TABLE customer_order (
+    order_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    customer_id NOT NULL,
+    order_date TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    order_status VARCHAR(30) NOT NULL DEFAULT 'draft',
+    required_date DATE,
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    
+    CONSTRAINT fk_order_customer
+        FOREIGN KEY (customer_id)
+        REFERENCES customer(customer_id),
+
+    CONSTRAINT chk_order_status
+        CHECK (
+            order_status IN (
+                'draft',
+                'confirmed',
+                'in_production',
+                'completed',
+                'cancelled'
+            )
+        )
+    
+)
