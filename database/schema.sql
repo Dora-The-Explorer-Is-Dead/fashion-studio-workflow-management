@@ -65,3 +65,16 @@ CREATE TABLE article (
             base_price IS NULL OR base_price >= 0
         )
 );
+
+CREATE TABLE size_chart (
+    size_chart_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    chart_name VARCHAR(150) NOT NULL UNIQUE,
+    is_standard BOOLEAN NOT NULL DEFAULT FALSE,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+/* partial unique index */
+CREATE UNIQUE INDEX uq_single_standard_chart 
+ON size_chart (is_standard)
+WHERE is_standard = TRUE;
