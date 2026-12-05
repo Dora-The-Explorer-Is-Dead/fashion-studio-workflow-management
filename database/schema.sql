@@ -41,6 +41,9 @@ CREATE TABLE measurement (
         FOREIGN KEY (wearer_id)
         REFERENCES wearer(wearer_id),
 
+    CONSTRAINT uq_measurement_wearer
+        UNIQUE (measurement_id, wearer_id),
+
     CONSTRAINT chk_measurement_positive
         CHECK (
             (chest IS NULL OR chest > 0) AND
@@ -51,7 +54,6 @@ CREATE TABLE measurement (
             (shirt_length IS NULL OR shirt_length > 0)
         )
 );
-
 
 -- =====================================================
 -- MODULE 2: COLLECTIONS, ARTICLES AND SIZE CHARTS
@@ -146,6 +148,125 @@ CREATE TABLE customer_order (
                 'in_production',
                 'completed',
                 'cancelled'
+            )
+        )
+);
+
+
+CREATE TABLE dress (
+    dress_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+
+    order_id INTEGER NOT NULL,
+    wearer_id INTEGER NOT NULL,
+
+    article_id INTEGER,
+    size_chart_size_id INTEGER,
+    measurement_id INTEGER,
+
+    dress_name VARCHAR(150) NOT NULL,
+    sizing_type VARCHAR(20) NOT NULL,
+
+    agreed_price NUMERIC(12,2) NOT NULL,
+    required_date DATE,
+    design_notes TEXT,
+
+    dress_status VARCHAR(30) NOT NULL DEFAULT 'pending',
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT fk_dress_order
+        FOREIGN KEY (order_id)
+        REFERENCES customer_order(order_id),
+
+    CONSTRAINT fk_dress_wearer
+        FOREIGN KEY (wearer_id)
+        REFERENCES wearer(wearer_id),
+
+    CONSTRAINT fk_dress_article
+        FOREIGN KEY (article_id)
+        REFERENCES article(article_id),
+
+    CONSTRAINT fk_dress_chart_size
+        FOREIGN KEY (size_chart_size_id)
+        REFERENCES size_chart_size(size_chart_size_id),
+
+    CONSTRAINT fk_dress_measurement
+        FOREIGN KEY (measurement_id, wearer_id)
+        REFERENCES measurement(measurement_id, wearer_id),
+
+    CONSTRAINT chk_dress_price
+        CHECK (agreed_price >= 0),
+
+    CONSTRAINT chk_dress_sizing_type
+        CHECK (sizing_type IN ('standard', 'custom')),
+
+    CONSTRAINT chk_dress_standard_size
+        CHECK (
+            sizing_type <> 'standard'
+            OR size_chart_size_id IS NOT NULL
+        ),
+
+    CONSTRAINT chk_dress_status
+        CHECK (
+            dress_status IN (
+                'pending',
+                'in_production',
+                'completed',
+                'cancelled'
+            )
+        )
+);
+
+CREATE TABLE dress_measurement (
+    dress_id INTEGER PRIMARY KEY,
+
+    size_label VARCHAR(50),
+    source_chart_name VARCHAR(150),
+
+    measurements JSONB NOT NULL,
+    notes TEXT,
+
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT fk_dress_measurement_dress
+        FOREIGN KEY (dress_id)
+        REFERENCES dress(dress_id),
+
+    CONSTRAINT chk_dress_measurement_object
+        CHECK (jsonb_typeof(measurements) = 'object'),
+
+    CONSTRAINT chk_dress_measurement_not_empty
+        CHECK (measurements <> '{}'::jsonb)
+);
+
+CREATE TABLE payment (
+    payment_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+
+    order_id INTEGER NOT NULL,
+
+    amount NUMERIC(12,2) NOT NULL,
+
+    payment_date TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    payment_method VARCHAR(30) NOT NULL,
+
+    transaction_reference VARCHAR(150),
+    notes TEXT,
+
+    CONSTRAINT fk_payment_order
+        FOREIGN KEY (order_id)
+        REFERENCES customer_order(order_id),
+
+    CONSTRAINT chk_payment_amount
+        CHECK (amount > 0),
+
+    CONSTRAINT chk_payment_method
+        CHECK (
+            payment_method IN (
+                'cash',
+                'bank_transfer',
+                'card',
+                'other'
             )
         )
 );
