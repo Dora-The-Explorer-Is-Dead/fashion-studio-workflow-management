@@ -103,7 +103,7 @@ CREATE TABLE size_chart_size (
 
 CREATE TABLE customer_order (
     order_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    customer_id NOT NULL,
+    customer_id INTEGER NOT NULL,
     order_date TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     order_status VARCHAR(30) NOT NULL DEFAULT 'draft',
     required_date DATE,
@@ -123,6 +123,5 @@ CREATE TABLE customer_order (
                 'completed',
                 'cancelled'
             )
-        )
-    
-)
+        )  
+);
