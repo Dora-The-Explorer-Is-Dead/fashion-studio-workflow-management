@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Compiled output
+dist/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Test coverage
+coverage/
+
+# Logs
+*.log
+
+# TypeScript build cache
+*.tsbuildinfo
+
+# Operating system files
+.DS_Store
+Thumbs.db
