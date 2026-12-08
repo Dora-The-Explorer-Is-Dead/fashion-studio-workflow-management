@@ -1,4 +1,5 @@
 import { Router } from "express";
+
 import {
   getPool,
   isDatabaseConfigured,
@@ -6,7 +7,7 @@ import {
 
 const router = Router();
 
-// API liveness check: does not require PostgreSQL.
+// API liveness check
 router.get("/", (_req, res) => {
   res.status(200).json({
     success: true,
@@ -19,27 +20,27 @@ router.get("/", (_req, res) => {
   });
 });
 
-// Database readiness check.
+// PostgreSQL readiness check
 router.get("/database", async (_req, res) => {
   if (!isDatabaseConfigured()) {
     res.status(503).json({
       success: false,
       message: "Database is not configured.",
-      data: {
-        database: "not_configured",
-      },
     });
     return;
   }
 
   try {
-    await getPool().query("SELECT 1");
+    const result = await getPool().query(`
+      SELECT current_database() AS database
+    `);
 
     res.status(200).json({
       success: true,
       message: "Database connection successful.",
       data: {
-        database: "connected",
+        database: result.rows[0].database,
+        status: "connected",
       },
     });
   } catch (error) {
@@ -49,7 +50,7 @@ router.get("/database", async (_req, res) => {
       success: false,
       message: "Database connection unavailable.",
       data: {
-        database: "disconnected",
+        status: "disconnected",
       },
     });
   }

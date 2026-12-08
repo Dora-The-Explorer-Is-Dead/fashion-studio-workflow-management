@@ -31,6 +31,17 @@ export function getPool(): Pool {
   return pool;
 }
 
+export async function verifyDatabaseConnection(): Promise<void> {
+  const result = await getPool().query(`
+    SELECT
+      current_database() AS database,
+      current_user AS user,
+      NOW() AS connected_at
+  `);
+
+  console.log("Connected to PostgreSQL:", result.rows[0].database);
+}
+
 export async function closePool(): Promise<void> {
   if (pool) {
     await pool.end();
