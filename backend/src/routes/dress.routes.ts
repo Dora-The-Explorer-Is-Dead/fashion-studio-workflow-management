@@ -7,6 +7,11 @@ import {
 } from "../controllers/dress.controller.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
+import {
+  getDressProduction,
+  postDressStages,
+  postStartDressProduction,
+} from "../controllers/production.controller.js";
 
 const router = Router();
 
@@ -25,6 +30,20 @@ router.post(
   "/:id/measurements",
   authorize("admin", "manager", "sales"),
   postDressMeasurement,
+);
+
+router.get("/:id/production", getDressProduction);
+
+router.post(
+  "/:id/production/stages",
+  authorize("admin", "manager", "production"),
+  postDressStages,
+);
+
+router.post(
+  "/:id/start-production",
+  authorize("admin", "manager", "production"),
+  postStartDressProduction,
 );
 
 export default router;

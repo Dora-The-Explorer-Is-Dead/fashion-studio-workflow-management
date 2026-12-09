@@ -7,6 +7,7 @@ import {
 } from "../controllers/order.controller.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
+import { confirmOrder } from "../controllers/production.controller.js";
 
 const router = Router();
 
@@ -25,6 +26,12 @@ router.patch(
   "/:id/status",
   authorize("admin", "manager", "sales"),
   patchOrderStatus,
+);
+
+router.post(
+  "/:id/confirm",
+  authorize("admin", "manager", "sales"),
+  confirmOrder,
 );
 
 export default router;
