@@ -16,6 +16,8 @@ import paymentRoutes from "./routes/payment.routes.js";
 import productionRoutes from "./routes/production.routes.js";
 import employeeRoutes from "./routes/employee.routes.js";
 import attendanceRoutes from "./routes/attendance.routes.js";
+import inventoryRoutes from "./routes/inventory.routes.js";
+import payrollRoutes from "./routes/payroll.routes.js";
 
 import { notFoundHandler } from "./middleware/not-found.js";
 import { errorHandler } from "./middleware/error-handler.js";
@@ -62,6 +64,8 @@ app.use("/api/payments", paymentRoutes);
 app.use("/api/production", productionRoutes);
 app.use("/api/employees", employeeRoutes);
 app.use("/api/attendance", attendanceRoutes);
+app.use("/api/inventory", inventoryRoutes);
+app.use("/api/payroll", payrollRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
