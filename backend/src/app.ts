@@ -5,6 +5,8 @@ import rateLimit from "express-rate-limit";
 
 import healthRoutes from "./routes/health.routes.js";
 import authRoutes from "./routes/auth.routes.js";
+import customerRoutes from "./routes/customer.routes.js";
+import wearerRoutes from "./routes/wearer.routes.js";
 
 import { notFoundHandler } from "./middleware/not-found.js";
 import { errorHandler } from "./middleware/error-handler.js";
@@ -40,6 +42,8 @@ app.use("/api", apiLimiter);
 
 app.use("/api/health", healthRoutes);
 app.use("/api/auth", authRoutes);
+app.use("/api/customers", customerRoutes);
+app.use("/api/wearers", wearerRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
