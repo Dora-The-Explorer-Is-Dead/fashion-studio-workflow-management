@@ -1,4 +1,5 @@
 import type { ErrorRequestHandler } from "express";
+import { ZodError } from "zod";
 
 export class AppError extends Error {
   constructor(
@@ -16,6 +17,18 @@ export const errorHandler: ErrorRequestHandler = (
   res,
   _next,
 ) => {
+  if (error instanceof ZodError) {
+    res.status(400).json({
+      success: false,
+      message: "Validation failed.",
+      errors: error.issues.map((issue) => ({
+        field: issue.path.join("."),
+        message: issue.message,
+      })),
+    });
+    return;
+  }
+
   const statusCode =
     error instanceof AppError ? error.statusCode : 500;
 

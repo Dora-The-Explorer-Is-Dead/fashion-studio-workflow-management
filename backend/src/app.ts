@@ -7,6 +7,9 @@ import healthRoutes from "./routes/health.routes.js";
 import authRoutes from "./routes/auth.routes.js";
 import customerRoutes from "./routes/customer.routes.js";
 import wearerRoutes from "./routes/wearer.routes.js";
+import collectionRoutes from "./routes/collection.routes.js";
+import articleRoutes from "./routes/article.routes.js";
+import sizeChartRoutes from "./routes/size-chart.routes.js";
 
 import { notFoundHandler } from "./middleware/not-found.js";
 import { errorHandler } from "./middleware/error-handler.js";
@@ -44,6 +47,9 @@ app.use("/api/health", healthRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/customers", customerRoutes);
 app.use("/api/wearers", wearerRoutes);
+app.use("/api/collections", collectionRoutes);
+app.use("/api/articles", articleRoutes);
+app.use("/api/size-charts", sizeChartRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
