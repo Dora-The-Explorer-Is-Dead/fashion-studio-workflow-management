@@ -14,6 +14,8 @@ import orderRoutes from "./routes/order.routes.js";
 import dressRoutes from "./routes/dress.routes.js";
 import paymentRoutes from "./routes/payment.routes.js";
 import productionRoutes from "./routes/production.routes.js";
+import employeeRoutes from "./routes/employee.routes.js";
+import attendanceRoutes from "./routes/attendance.routes.js";
 
 import { notFoundHandler } from "./middleware/not-found.js";
 import { errorHandler } from "./middleware/error-handler.js";
@@ -58,6 +60,8 @@ app.use("/api/orders", orderRoutes);
 app.use("/api/dresses", dressRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/production", productionRoutes);
+app.use("/api/employees", employeeRoutes);
+app.use("/api/attendance", attendanceRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
