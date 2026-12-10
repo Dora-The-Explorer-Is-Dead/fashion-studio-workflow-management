@@ -4,7 +4,7 @@ const idSchema = z.coerce.number().int().positive();
 
 const paginationSchema = z.object({
   q: z.string().trim().optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(20),
+  limit: z.coerce.number().int().min(1).max(500).default(20),
   offset: z.coerce.number().int().min(0).default(0),
 });
 
@@ -59,7 +59,12 @@ export const updateSizeChartSchema = z.object({
 
 export const createChartSizeSchema = z.object({
   sizeLabel: z.string().trim().min(1).max(50),
-  measurements: z.record(z.string(), z.unknown()).default({}),
+  measurements: z.record(z.string(), z.number().positive()).default({}),
+});
+
+export const chartSizeParamSchema = z.object({
+  id: idSchema,
+  sizeId: idSchema,
 });
 
 export const idParamSchema = z.object({

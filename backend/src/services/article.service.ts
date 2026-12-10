@@ -1,4 +1,4 @@
-import { getPool } from "../config/database.js";
+import { getPool, writeQuery } from "../config/database.js";
 import { AppError } from "../middleware/error-handler.js";
 import type {
   ArticleQuery,
@@ -90,7 +90,7 @@ export async function getArticleById(id: number) {
 }
 
 export async function createArticle(input: CreateArticleInput) {
-  const result = await getPool().query<ArticleRow>(
+  const result = await writeQuery<ArticleRow>(
     `WITH inserted AS (
        INSERT INTO article (
          collection_id,

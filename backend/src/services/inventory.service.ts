@@ -1,4 +1,5 @@
-import { getPool } from "../config/database.js";
+import { getPool, withTransaction, writeQuery } from "../config/database.js";
+import { camelRow, camelRows } from "../utils/rows.js";
 
 const query = (text: string, values?: unknown[]) =>
   getPool().query(text, values);
@@ -31,7 +32,6 @@ type InventoryInput = {
   transactionType: string;
   quantity: number;
   unitCost?: number | null;
-  transactionDate?: string;
   referenceNumber?: string | null;
   notes?: string | null;
 };
@@ -57,14 +57,15 @@ export async function listMaterials(filters: {
     ],
   );
 
-  return result.rows;
+  return camelRows(result.rows);
 }
 
 export async function getMaterial(id: number) {
   const result = await query(
-    `SELECT *
-     FROM v_inventory_stock
-     WHERE material_id = $1`,
+    `SELECT s.*, m.description
+     FROM v_inventory_stock s
+     JOIN material m ON m.material_id = s.material_id
+     WHERE s.material_id = $1`,
     [id],
   );
 
@@ -72,11 +73,11 @@ export async function getMaterial(id: number) {
     throw new AppError(404, "Material not found");
   }
 
-  return result.rows[0];
+  return camelRow(result.rows[0]);
 }
 
 export async function createMaterial(input: MaterialInput) {
-  const result = await query(
+  const result = await writeQuery(
     `INSERT INTO material (
        material_name, material_code, category, colour,
        unit_of_measure, reorder_level, description
@@ -94,14 +95,14 @@ export async function createMaterial(input: MaterialInput) {
     ],
   );
 
-  return result.rows[0];
+  return camelRow(result.rows[0]);
 }
 
 export async function updateMaterial(
   id: number,
   input: Partial<MaterialInput> & { isActive?: boolean },
 ) {
-  const result = await query(
+  const result = await writeQuery(
     `UPDATE material
      SET material_name = COALESCE($2, material_name),
          category = COALESCE($3, category),
@@ -130,7 +131,7 @@ export async function updateMaterial(
     throw new AppError(404, "Material not found");
   }
 
-  return result.rows[0];
+  return camelRow(result.rows[0]);
 }
 
 export async function listSuppliers(filters: {
@@ -151,7 +152,7 @@ export async function listSuppliers(filters: {
     ],
   );
 
-  return result.rows;
+  return camelRows(result.rows);
 }
 
 export async function getSupplier(id: number) {
@@ -166,11 +167,11 @@ export async function getSupplier(id: number) {
     throw new AppError(404, "Supplier not found");
   }
 
-  return result.rows[0];
+  return camelRow(result.rows[0]);
 }
 
 export async function createSupplier(input: SupplierInput) {
-  const result = await query(
+  const result = await writeQuery(
     `INSERT INTO supplier (
        supplier_name, contact_person, phone, email, address, notes
      )
@@ -186,14 +187,14 @@ export async function createSupplier(input: SupplierInput) {
     ],
   );
 
-  return result.rows[0];
+  return camelRow(result.rows[0]);
 }
 
 export async function updateSupplier(
   id: number,
   input: Partial<SupplierInput> & { isActive?: boolean },
 ) {
-  const result = await query(
+  const result = await writeQuery(
     `UPDATE supplier
      SET supplier_name = COALESCE($2, supplier_name),
          contact_person = CASE WHEN $3 THEN $4 ELSE contact_person END,
@@ -225,11 +226,12 @@ export async function updateSupplier(
     throw new AppError(404, "Supplier not found");
   }
 
-  return result.rows[0];
+  return camelRow(result.rows[0]);
 }
 
 export async function listInventoryTransactions(filters: {
   materialId?: number;
+  supplierId?: number;
   transactionType?: string;
   dressId?: number;
   from?: string;
@@ -254,6 +256,7 @@ export async function listInventoryTransactions(filters: {
        AND ($3::integer IS NULL OR it.dress_id = $3)
        AND ($4::date IS NULL OR it.transaction_date::date >= $4)
        AND ($5::date IS NULL OR it.transaction_date::date <= $5)
+       AND ($8::integer IS NULL OR it.supplier_id = $8)
      ORDER BY it.transaction_date DESC, it.transaction_id DESC
      LIMIT $6 OFFSET $7`,
     [
@@ -264,34 +267,45 @@ export async function listInventoryTransactions(filters: {
       filters.to ?? null,
       filters.limit,
       filters.offset,
+      filters.supplierId ?? null,
     ],
   );
 
-  return result.rows;
+  return camelRows(result.rows);
 }
 
+/**
+ * sp_record_inventory_transaction locks the material, checks stock, inserts
+ * the row and raises the low-stock warning.
+ */
 export async function createInventoryTransaction(input: InventoryInput) {
-  const result = await query(
-    `INSERT INTO inventory_transaction (
-       material_id, supplier_id, dress_id, transaction_type,
-       quantity, unit_cost, transaction_date, reference_number, notes
-     )
-     VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamptz, CURRENT_TIMESTAMP), $8, $9)
-     RETURNING *`,
-    [
-      input.materialId,
-      input.supplierId ?? null,
-      input.dressId ?? null,
-      input.transactionType,
-      input.quantity,
-      input.unitCost ?? null,
-      input.transactionDate ?? null,
-      input.referenceNumber ?? null,
-      input.notes ?? null,
-    ],
-  );
+  return withTransaction(async (client) => {
+    await client.query(
+      "CALL sp_record_inventory_transaction($1, $2, $3, $4, $5, $6, $7, $8)",
+      [
+        input.materialId,
+        input.transactionType,
+        input.quantity,
+        input.supplierId ?? null,
+        input.dressId ?? null,
+        input.unitCost ?? null,
+        input.referenceNumber ?? null,
+        input.notes ?? null,
+      ],
+    );
 
-  return result.rows[0];
+    // The procedure still holds the material lock, so the newest row is ours.
+    const result = await client.query(
+      `SELECT *
+       FROM inventory_transaction
+       WHERE material_id = $1
+       ORDER BY transaction_id DESC
+       LIMIT 1`,
+      [input.materialId],
+    );
+
+    return camelRow(result.rows[0]);
+  });
 }
 
 export async function getLowStockMaterials() {
@@ -309,5 +323,5 @@ export async function getLowStockMaterials() {
        material_name`,
   );
 
-  return result.rows;
+  return camelRows(result.rows);
 }

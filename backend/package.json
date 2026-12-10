@@ -7,8 +7,10 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
+    "db:setup": "tsx scripts/setup-database.ts",
     "admin:create": "tsx scripts/create-admin.ts",
     "test:smoke": "node --test tests/smoke.test.mjs",
+    "test:workflow": "node --test tests/workflow.test.mjs",
     "test:api": "node --test tests/smoke.test.mjs"
   },
   "keywords": [],

@@ -1,4 +1,4 @@
-import { getPool } from "../config/database.js";
+import { getPool, withTransaction, writeQuery } from "../config/database.js";
 
 export async function listEmployees(filters: {
   search?: string;
@@ -71,12 +71,7 @@ export async function createEmployee(input: {
   weeklyWage?: number;
   overtimeHourlyRate?: number;
 }) {
-  const pool = getPool();
-  const client = await pool.connect();
-
-  try {
-    await client.query("BEGIN");
-
+  const id = await withTransaction(async (client) => {
     const employeeResult = await client.query(
       `INSERT INTO employee (
          full_name, phone, address, job_title,
@@ -113,14 +108,10 @@ export async function createEmployee(input: {
       );
     }
 
-    await client.query("COMMIT");
-    return getEmployeeById(employeeId);
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
+    return employeeId as number;
+  });
+
+  return getEmployeeById(id);
 }
 
 export async function updateEmployee(
@@ -134,9 +125,7 @@ export async function updateEmployee(
     notes?: string | null;
   },
 ) {
-  const pool = getPool();
-
-  const result = await pool.query(
+  const result = await writeQuery(
     `UPDATE employee
      SET
        full_name = COALESCE($2, full_name),
@@ -186,6 +175,11 @@ export async function listCompensation(employeeId: number) {
   return result.rows;
 }
 
+/**
+ * Open a new wage agreement. The previous one is closed the day before;
+ * trg_validate_employee_compensation checks everything else (employee exists,
+ * is wage-based, no overlaps, no change to terms used by approved payroll).
+ */
 export async function addCompensation(
   employeeId: number,
   input: {
@@ -195,52 +189,15 @@ export async function addCompensation(
     notes?: string | null;
   },
 ) {
-  const pool = getPool();
-  const client = await pool.connect();
-
-  try {
-    await client.query("BEGIN");
-
-    const employeeResult = await client.query(
-      `SELECT employee_id, compensation_type
-       FROM employee
-       WHERE employee_id = $1
-       FOR UPDATE`,
-      [employeeId],
-    );
-
-    if (employeeResult.rowCount === 0) {
-      throw new Error("Employee not found.");
-    }
-
-    if (employeeResult.rows[0].compensation_type !== "wage") {
-      throw new Error("Compensation records of this type are only used for wage-based employees.");
-    }
-
-    const currentResult = await client.query(
-      `SELECT compensation_id, effective_from
-       FROM employee_compensation
+  return withTransaction(async (client) => {
+    await client.query(
+      `UPDATE employee_compensation
+       SET effective_to = $2::date - 1
        WHERE employee_id = $1
          AND effective_to IS NULL
-       FOR UPDATE`,
-      [employeeId],
+         AND effective_from < $2::date`,
+      [employeeId, input.effectiveFrom],
     );
-
-    if ((currentResult.rowCount ?? 0) > 0) {
-      const current = currentResult.rows[0];
-
-      const closeResult = await client.query(
-        `UPDATE employee_compensation
-         SET effective_to = ($2::date - INTERVAL '1 day')::date
-         WHERE compensation_id = $1
-           AND effective_from < $2::date`,
-        [current.compensation_id, input.effectiveFrom],
-      );
-
-      if (closeResult.rowCount === 0) {
-        throw new Error("The new effective date must be after the current compensation start date.");
-      }
-    }
 
     const result = await client.query(
       `INSERT INTO employee_compensation (
@@ -265,12 +222,6 @@ export async function addCompensation(
       ],
     );
 
-    await client.query("COMMIT");
     return result.rows[0];
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
 }

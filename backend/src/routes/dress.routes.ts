@@ -5,6 +5,7 @@ import {
   postDress,
   postDressMeasurement,
 } from "../controllers/dress.controller.js";
+import { removeDress } from "../controllers/delete.controller.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
 import {
@@ -45,5 +46,7 @@ router.post(
   authorize("admin", "manager", "production"),
   postStartDressProduction,
 );
+
+router.delete("/:id", authorize("admin", "manager", "sales"), removeDress);
 
 export default router;

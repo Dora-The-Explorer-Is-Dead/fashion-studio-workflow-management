@@ -805,6 +805,19 @@ BEGIN
             RAISE EXCEPTION 'No unresolved failed stage % belongs to this dress',
                 p_resolves_stage_id;
         END IF;
+
+        -- The same success also resolves earlier failures of this stage
+        -- (e.g. quality control failed twice), which would otherwise keep
+        -- the dress in production forever.
+        UPDATE dress_production_stage failed
+        SET resolved_by_stage_id = p_dress_stage_id
+        FROM dress_production_stage retry
+        WHERE retry.dress_stage_id = p_dress_stage_id
+          AND failed.dress_id = retry.dress_id
+          AND failed.stage_id = retry.stage_id
+          AND failed.stage_status = 'failed'
+          AND failed.resolved_by_stage_id IS NULL
+          AND failed.completed_at <= retry.started_at;
     END IF;
 
     -- Check whether all required stages are completed

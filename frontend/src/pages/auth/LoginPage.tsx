@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
+import { useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
 import { z } from "zod"
 
@@ -8,6 +9,8 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { errorMessage } from "@/lib/data"
+import { authApi } from "@/services/resources"
 
 const loginSchema = z.object({
   email: z.email("Enter a valid email address").max(255),
@@ -20,40 +23,31 @@ const loginSchema = z.object({
 
 type LoginValues = z.infer<typeof loginSchema>
 
-/*
- * Wireframe 48 — login.
- *
- * BACKEND: authApi.login({ email, password })  ->  POST /api/auth/login
- *   Returns { token, user: { userId, fullName, email, role } }. authApi.login
- *   stores the token; services/api.ts then sends it on every request.
- *   Wrong credentials -> ApiError status 401 "Invalid email or password."
- *   (shown on the form; api.ts does NOT redirect for the login request).
- *   10 attempts per 15 minutes -> 429.
- *   Limits match the backend: email <= 255 chars, password <= 72 BYTES.
- *
- * TO WIRE:
- *   const onSubmit = async (values: LoginValues) => {
- *     try { await authApi.login(values); navigate("/dashboard") }
- *     catch (error) { setError("root", { message: error instanceof ApiError ? error.message : "Sign-in failed" }) }
- *   }
- * Routes are not protected yet: once wired, redirect to /login when there is
- * no token (getToken() in services/api.ts), and use authApi.me() to restore
- * the user after a reload. Role checks (USER_ROLE_LABELS) should hide actions
- * the backend would refuse with 403.
- */
+/* Wireframe 48 — login. "/" then opens the first section the role can use. */
 export default function LoginPage() {
   const navigate = useNavigate()
   const {
     register,
     handleSubmit,
-    formState: { errors },
+    setError,
+    formState: { errors, isSubmitting },
   } = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: { email: "", password: "" },
   })
 
-  // TODO: call the backend login endpoint and protect routes once it exists.
-  const onSubmit = () => navigate("/dashboard")
+  const queryClient = useQueryClient()
+
+  const onSubmit = async (values: LoginValues) => {
+    try {
+      const { user } = await authApi.login(values)
+      queryClient.clear()
+      queryClient.setQueryData(["me"], user)
+      navigate("/", { replace: true })
+    } catch (error) {
+      setError("root", { message: errorMessage(error) })
+    }
+  }
 
   return (
     <main className="relative flex min-h-svh items-center justify-center overflow-hidden p-6">
@@ -94,7 +88,7 @@ export default function LoginPage() {
               Sign in
             </CardTitle>
             <CardDescription className="text-white/55">
-              Demo sign-in: not connected to the backend yet.
+              Use your studio account.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -123,12 +117,14 @@ export default function LoginPage() {
                   />
                   <FieldError errors={[errors.password]} />
                 </Field>
+                <FieldError errors={[errors.root]} />
                 <Button
                   type="submit"
+                  disabled={isSubmitting}
                   size="lg"
                   className="h-10 rounded-sm bg-[#d4af6a] text-xs tracking-[0.16em] text-[#241a2e] uppercase hover:bg-[#c29a52]"
                 >
-                  Sign in
+                  {isSubmitting ? "Signing in…" : "Sign in"}
                 </Button>
               </FieldGroup>
             </form>

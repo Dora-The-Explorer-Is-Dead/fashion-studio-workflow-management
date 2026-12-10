@@ -1,19 +1,14 @@
+import { use } from "react"
+
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import type { SelectOption } from "@/lib/enums"
+import { FieldErrorsContext } from "@/lib/form"
 
 export type FormFieldConfig = {
   label: string
-  /**
-   * The request-body key this input maps to, spelled exactly as the API
-   * expects it (camelCase), e.g. "fullName", "agreedPrice", "paymentMethod".
-   * It is rendered as the input's `name`, so wrapping the card in a <form>
-   * and reading `new FormData(form)` yields the payload keys directly, and an
-   * ApiError's fieldErrors[name] can be shown under the matching input.
-   * Values from FormData are strings: convert numbers with Number() and send
-   * empty optional fields as null before posting.
-   */
+  /** The API field this input maps to; also how server errors find it. */
   name?: string
   type?: "text" | "number" | "date" | "time" | "email" | "tel" | "password" | "select" | "textarea"
   value?: string
@@ -32,6 +27,11 @@ export type FormFieldConfig = {
   max?: number
   step?: number | "any"
   maxLength?: number
+  minLength?: number
+  /** Free text with these suggestions. */
+  suggestions?: string[]
+  disabled?: boolean
+  onChange?: (value: string) => void
   /** Short rule shown under the input, e.g. "Required for standard sizing". */
   hint?: string
 }
@@ -46,15 +46,10 @@ const toOption = (option: string | SelectOption): SelectOption =>
 const controlClass =
   "w-full rounded-sm border border-input bg-card px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
 
-/**
- * Placeholder form: inputs are editable but nothing is validated or saved yet.
- *
- * TO CONNECT IT: wrap the card in <form onSubmit={...}>, build the payload from
- * FormData using each field's `name`, call the matching function in
- * services/resources.ts, and replace the page's demoSave ActionButton with a
- * real submit button. Each page's comments list the endpoint and payload.
- */
+/** A group of inputs. Place it inside a <FormScreen>, which reads and saves them. */
 export function FormCard({ title, fields }: { title?: string; fields: FormFieldConfig[] }) {
+  const errors = use(FieldErrorsContext)
+
   return (
     <Card>
       {title && (
@@ -64,9 +59,10 @@ export function FormCard({ title, fields }: { title?: string; fields: FormFieldC
       )}
       <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {fields.map((field) => {
-          const { label, name, type = "text", value, placeholder, options, required, min, max, step, maxLength, hint } = field
+          const { label, name, type = "text", value, placeholder, options, required, min, max, step, maxLength, minLength, suggestions, disabled, onChange, hint } = field
           const id = fieldId(field)
-          const hintId = hint ? `${id}-hint` : undefined
+          const error = name ? errors[name] : undefined
+          const hintId = hint || error ? `${id}-hint` : undefined
           return (
             <div key={id} className={type === "textarea" ? "space-y-1.5 sm:col-span-2 lg:col-span-3" : "space-y-1.5"}>
               <Label htmlFor={id} className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">
@@ -79,6 +75,9 @@ export function FormCard({ title, fields }: { title?: string; fields: FormFieldC
                   name={name}
                   defaultValue={value}
                   required={required}
+                  disabled={disabled}
+                  aria-invalid={Boolean(error)}
+                  onChange={(event) => onChange?.(event.target.value)}
                   aria-describedby={hintId}
                   className={`h-9 ${controlClass}`}
                 >
@@ -95,6 +94,9 @@ export function FormCard({ title, fields }: { title?: string; fields: FormFieldC
                   defaultValue={value}
                   placeholder={placeholder}
                   required={required}
+                  disabled={disabled}
+                  aria-invalid={Boolean(error)}
+                  onChange={(event) => onChange?.(event.target.value)}
                   maxLength={maxLength}
                   aria-describedby={hintId}
                   rows={3}
@@ -108,16 +110,28 @@ export function FormCard({ title, fields }: { title?: string; fields: FormFieldC
                   defaultValue={value}
                   placeholder={placeholder}
                   required={required}
+                  disabled={disabled}
+                  aria-invalid={Boolean(error)}
+                  onChange={(event) => onChange?.(event.target.value)}
                   min={min}
                   max={max}
                   step={step}
                   maxLength={maxLength}
+                  minLength={minLength}
+                  list={suggestions && `${id}-options`}
                   aria-describedby={hintId}
                 />
               )}
-              {hint && (
-                <p id={hintId} className="text-[11px] text-muted-foreground">
-                  {hint}
+              {suggestions && (
+                <datalist id={`${id}-options`}>
+                  {suggestions.map((suggestion) => (
+                    <option key={suggestion} value={suggestion} />
+                  ))}
+                </datalist>
+              )}
+              {(error || hint) && (
+                <p id={hintId} className={`text-[11px] ${error ? "text-destructive" : "text-muted-foreground"}`}>
+                  {error ?? hint}
                 </p>
               )}
             </div>

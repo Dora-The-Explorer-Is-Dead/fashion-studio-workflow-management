@@ -1,5 +1,6 @@
 import type { RequestHandler } from "express";
 import {
+  chartSizeParamSchema,
   createChartSizeSchema,
   createSizeChartSchema,
   idParamSchema,
@@ -55,6 +56,17 @@ export const postChartSize: RequestHandler = async (req, res, next) => {
     const input = createChartSizeSchema.parse(req.body);
     const data = await service.addSizeToChart(id, input);
     res.status(201).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const putChartSize: RequestHandler = async (req, res, next) => {
+  try {
+    const { id, sizeId } = chartSizeParamSchema.parse(req.params);
+    const input = createChartSizeSchema.parse(req.body);
+    const data = await service.updateChartSize(id, sizeId, input);
+    res.json({ success: true, data });
   } catch (error) {
     next(error);
   }

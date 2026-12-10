@@ -165,6 +165,11 @@ export const USER_ROLE_LABELS: Record<UserRole, string> = {
 
 /** For boolean isActive columns shown as a status badge. */
 export const ACTIVE_LABELS = { active: "Active", inactive: "Inactive" } as const
+/** For isActive selects; FormValues returns "true" / "false". */
+export const ACTIVE_OPTIONS: SelectOption[] = [
+  { value: "true", label: "Active" },
+  { value: "false", label: "Inactive" },
+]
 export const activeStatus = (isActive: boolean) => (isActive ? "active" : "inactive")
 
 /**
@@ -194,31 +199,4 @@ export function humanize(value: string): string {
 
 export function statusLabel(value: string): string {
   return STATUS_LABELS[value] ?? humanize(value)
-}
-
-/* ------------------------------------------------------------------ */
-/* Order status state machine (trigger fn_validate_order_status)       */
-/* ------------------------------------------------------------------ */
-
-const ORDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
-  draft: ["confirmed", "cancelled"],
-  confirmed: ["in_production", "cancelled"],
-  in_production: ["completed"],
-  completed: [],
-  cancelled: [],
-}
-
-/**
- * Whether the database will accept this order status change. Check it before
- * calling PATCH /orders/:id/status: a rejected change currently comes back as
- * a bare 500 with no reason, so the UI must prevent it rather than explain it.
- * This checks the transition only; the trigger also needs, for "confirmed",
- * every non-cancelled dress to have a garment measurement.
- */
-export function canTransition(from: OrderStatus, to: OrderStatus): boolean {
-  return ORDER_TRANSITIONS[from].includes(to)
-}
-
-export function nextOrderStatuses(from: OrderStatus): OrderStatus[] {
-  return ORDER_TRANSITIONS[from]
 }

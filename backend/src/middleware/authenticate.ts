@@ -2,6 +2,10 @@ import type { RequestHandler } from "express";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 
 import { getPool } from "../config/database.js";
+import {
+  runWithRequestContext,
+  type RequestContext,
+} from "../config/request-context.js";
 import { getJwtSecret } from "../config/jwt.js";
 
 import type { UserRole } from "../types/auth.js";
@@ -13,11 +17,7 @@ interface UserRow {
   role: UserRole;
 }
 
-export const authenticate: RequestHandler = async (
-  req,
-  res,
-  next,
-) => {
+export const authenticate: RequestHandler = async (req, res, next) => {
   const authorization = req.headers.authorization;
 
   if (!authorization?.startsWith("Bearer ")) {
@@ -90,7 +90,18 @@ export const authenticate: RequestHandler = async (
       role: user.role,
     };
 
-    next();
+    const context: RequestContext = { userId: user.user_id, notices: [] };
+
+    // Add any RAISE NOTICE / WARNING output to the JSON response.
+    const sendJson = res.json.bind(res);
+    res.json = (body) =>
+      sendJson(
+        context.notices.length > 0
+          ? { ...body, notices: context.notices }
+          : body,
+      );
+
+    runWithRequestContext(context, () => next());
   } catch (error) {
     next(error);
   }

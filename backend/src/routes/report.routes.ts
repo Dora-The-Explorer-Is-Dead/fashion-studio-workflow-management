@@ -18,4 +18,8 @@ router.get("/dress-material-costs", controller.dressMaterialCosts);
 router.get("/dress-labour-costs", controller.dressLabourCosts);
 router.get("/deliveries", controller.deliveryReport);
 
+router.get("/payroll", controller.payrollReport);
+router.get("/attendance", controller.attendanceReport);
+router.get("/inventory", controller.inventoryReport);
+
 export default router;

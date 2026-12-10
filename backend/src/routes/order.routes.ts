@@ -3,11 +3,11 @@ import {
   getOrders,
   getOrder,
   postOrder,
-  patchOrderStatus,
+  postCancelOrder,
+  postConfirmOrder,
 } from "../controllers/order.controller.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
-import { confirmOrder } from "../controllers/production.controller.js";
 
 const router = Router();
 
@@ -22,16 +22,16 @@ router.post(
   postOrder,
 );
 
-router.patch(
-  "/:id/status",
+router.post(
+  "/:id/cancel",
   authorize("admin", "manager", "sales"),
-  patchOrderStatus,
+  postCancelOrder,
 );
 
 router.post(
   "/:id/confirm",
   authorize("admin", "manager", "sales"),
-  confirmOrder,
+  postConfirmOrder,
 );
 
 export default router;

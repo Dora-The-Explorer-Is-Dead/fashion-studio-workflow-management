@@ -1,42 +1,39 @@
 import { ActionButton } from "@/components/shared/ActionButton"
+import { QueryView } from "@/components/shared/QueryView"
 import { Screen } from "@/components/shared/Screen"
 import { TableCard } from "@/components/shared/TableCard"
+import { useLoad } from "@/lib/data"
 import { formatDate } from "@/lib/format"
-import { wearers } from "@/services/mock/wearers"
+import { useCan } from "@/lib/session"
+import { wearersApi } from "@/services/resources"
 
-/*
- * Wireframe 11 — wearer directory.
- *
- * BACKEND: wearersApi.list({ q })  ->  GET /api/wearers?q=   (WRAPPED: data.wearers)
- *   `q` searches the wearer's name only.
- *
- * GAPS:
- *   - The list returns only wearerId, fullName and notes. "Measurement records"
- *     and "Latest date" use extra mock fields; the backend needs a COUNT /
- *     MAX(measurement_date) join, or drop the columns.
- *   - "Add wearer" has no screen. The backend supports it:
- *     wearersApi.create({ fullName, notes? }) -> POST /api/wearers
- *     (fullName 2-100 chars). A two-field editor like CustomerEditorPage is enough.
- */
+/* Wireframe 11 — wearer directory. */
 export default function WearersPage() {
+  const can = useCan()
+  const page = useLoad(["wearers"], wearersApi.list)
+
   return (
-    <Screen
-      section="Wearers"
-      title="Wearers"
-      subtitle="Manage garment wearers"
-      actions={<ActionButton label="Add wearer" />}
-    >
-      <TableCard
-        title="Wearer directory"
-        rows={wearers}
-        columns={[
-          { key: "fullName", header: "Name" },
-          { key: "measurementCount", header: "Measurement records" },
-          { key: "latestMeasurementDate", header: "Latest date", format: (value) => formatDate(value, { withYear: false }) },
-        ]}
-        rowLink={(row) => `/wearers/${row.wearerId}`}
-        searchable
-      />
-    </Screen>
+    <QueryView query={page}>
+      {(wearers) => (
+        <Screen
+          section="Wearers"
+          title="Wearers"
+          subtitle="Manage garment wearers"
+          actions={can("sales") && <ActionButton label="Add wearer" to="/wearers/new" />}
+        >
+          <TableCard
+            title="Wearer directory"
+            rows={wearers}
+            columns={[
+              { key: "fullName", header: "Name" },
+              { key: "measurementCount", header: "Measurement records" },
+              { key: "latestMeasurementDate", header: "Latest date", format: (value) => formatDate(value) },
+            ]}
+            rowLink={(row) => `/wearers/${row.wearerId}`}
+            searchable
+          />
+        </Screen>
+      )}
+    </QueryView>
   )
 }

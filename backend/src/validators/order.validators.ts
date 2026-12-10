@@ -3,7 +3,7 @@ import { z } from "zod";
 const id = z.coerce.number().int().positive();
 
 const pagination = z.object({
-  limit: z.coerce.number().int().min(1).max(100).default(20),
+  limit: z.coerce.number().int().min(1).max(500).default(20),
   offset: z.coerce.number().int().min(0).default(0),
 });
 
@@ -26,14 +26,9 @@ export const createOrderSchema = z.object({
   notes: z.string().trim().optional().nullable(),
 });
 
-export const updateOrderStatusSchema = z.object({
-  orderStatus: z.enum([
-    "draft",
-    "confirmed",
-    "in_production",
-    "completed",
-    "cancelled",
-  ]),
+// Blank reasons are left for sp_cancel_order to reject.
+export const cancelOrderSchema = z.object({
+  reason: z.string().max(2000).default(""),
 });
 
 export const dressQuerySchema = pagination.extend({
@@ -58,6 +53,10 @@ export const createDressSchema = z.object({
   agreedPrice: z.coerce.number().min(0),
   requiredDate: z.iso.date().optional().nullable(),
   designNotes: z.string().trim().optional().nullable(),
+  // Custom sizing: stored with the dress in one transaction. Standard sizes
+  // are copied from the chart by sp_confirm_order.
+  garmentMeasurements: z.record(z.string(), z.number()).optional().nullable(),
+  garmentNotes: z.string().trim().optional().nullable(),
 }).superRefine((value, ctx) => {
   if (value.sizingType === "standard" && !value.sizeChartSizeId) {
     ctx.addIssue({
@@ -105,7 +104,6 @@ export const createPaymentSchema = z.object({
 
 export type OrderQuery = z.infer<typeof orderQuerySchema>;
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
-export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
 export type DressQuery = z.infer<typeof dressQuerySchema>;
 export type CreateDressInput = z.infer<typeof createDressSchema>;
 export type CreateDressMeasurementInput =

@@ -15,4 +15,6 @@ router.post("/", authorize("admin", "manager", "sales"), controller.create);
 router.patch("/:id", authorize("admin", "manager", "sales"), controller.update);
 router.patch("/:id/status", authorize("admin", "manager", "sales"), controller.updateStatus);
 
+router.delete("/:id/items/:dressId", authorize("admin", "manager", "sales"), controller.removeItem);
+
 export default router;

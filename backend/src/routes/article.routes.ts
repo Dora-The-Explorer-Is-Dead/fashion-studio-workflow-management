@@ -5,6 +5,7 @@ import {
   postArticle,
   patchArticle,
 } from "../controllers/article.controller.js";
+import { deleteHandler } from "../controllers/delete.controller.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
 
@@ -26,5 +27,7 @@ router.patch(
   authorize("admin", "manager", "sales"),
   patchArticle,
 );
+
+router.delete("/:id", authorize("admin", "manager", "sales"), deleteHandler("article"));
 
 export default router;

@@ -1,4 +1,5 @@
-import { getPool } from "../config/database.js";
+import { getPool, withTransaction, writeQuery } from "../config/database.js";
+import { camelRow, camelRows } from "../utils/rows.js";
 import { AppError } from "../middleware/error-handler.js";
 
 const pool = () => getPool();
@@ -36,7 +37,7 @@ export async function listDeliveries(filters: {
     ],
   );
 
-  return result.rows;
+  return camelRows(result.rows);
 }
 
 export async function getDelivery(id: number) {
@@ -64,7 +65,7 @@ export async function getDelivery(id: number) {
     [id],
   );
 
-  return { ...result.rows[0], items: items.rows };
+  return { ...camelRow(result.rows[0]), items: camelRows(items.rows) };
 }
 
 export async function createDelivery(input: {
@@ -81,44 +82,9 @@ export async function createDelivery(input: {
   dressIds: number[];
   notes?: string | null;
 }) {
-  const client = await pool().connect();
-
-  try {
-    await client.query("BEGIN");
-
-    const order = await client.query(
-      `SELECT order_status
-       FROM customer_order
-       WHERE order_id = $1
-       FOR UPDATE`,
-      [input.orderId],
-    );
-
-    if (!order.rowCount) {
-      throw new AppError(404, "Order not found");
-    }
-
-    if (!["confirmed", "in_production", "completed"].includes(order.rows[0].order_status)) {
-      throw new AppError(409, "A delivery can only be created for a confirmed order");
-    }
-
-    const dresses = await client.query(
-      `SELECT dress_id, dress_status
-       FROM dress
-       WHERE order_id = $1
-         AND dress_id = ANY($2::integer[])
-       FOR UPDATE`,
-      [input.orderId, input.dressIds],
-    );
-
-    if (dresses.rowCount !== input.dressIds.length) {
-      throw new AppError(400, "One or more dresses do not belong to this order");
-    }
-
-    if (dresses.rows.some((dress) => dress.dress_status !== "completed")) {
-      throw new AppError(409, "All dresses must be completed before delivery");
-    }
-
+  // trg_validate_delivery and trg_validate_delivery_item decide whether the
+  // order and each dress may be scheduled; one refusal rolls everything back.
+  const deliveryId = await withTransaction(async (client) => {
     const delivery = await client.query(
       `INSERT INTO delivery (
          order_id, delivery_method, recipient_name, recipient_phone,
@@ -142,24 +108,19 @@ export async function createDelivery(input: {
       ],
     );
 
-    const deliveryId = delivery.rows[0].delivery_id;
+    const id: number = delivery.rows[0].delivery_id;
 
-    for (const dressId of input.dressIds) {
-      await client.query(
-        `INSERT INTO delivery_item (delivery_id, dress_id, order_id)
-         VALUES ($1, $2, $3)`,
-        [deliveryId, dressId, input.orderId],
-      );
-    }
+    await client.query(
+      `INSERT INTO delivery_item (delivery_id, dress_id, order_id)
+       SELECT $1, dress_id, $3
+       FROM UNNEST($2::integer[]) AS dress_id`,
+      [id, input.dressIds, input.orderId],
+    );
 
-    await client.query("COMMIT");
-    return getDelivery(deliveryId);
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
+    return id;
+  });
+
+  return getDelivery(deliveryId);
 }
 
 export async function updateDelivery(
@@ -176,7 +137,7 @@ export async function updateDelivery(
     notes?: string | null;
   },
 ) {
-  const result = await pool().query(
+  const result = await writeQuery(
     `UPDATE delivery
      SET recipient_name = COALESCE($2, recipient_name),
          recipient_phone = CASE WHEN $3 THEN $4 ELSE recipient_phone END,
@@ -188,7 +149,6 @@ export async function updateDelivery(
          scheduled_date = CASE WHEN $14 THEN $15::date ELSE scheduled_date END,
          notes = CASE WHEN $16 THEN $17 ELSE notes END
      WHERE delivery_id = $1
-       AND delivery_status IN ('pending', 'ready')
      RETURNING delivery_id`,
     [
       id,
@@ -212,100 +172,64 @@ export async function updateDelivery(
   );
 
   if (!result.rowCount) {
-    throw new AppError(404, "Delivery not found or can no longer be edited");
+    throw new AppError(404, "Delivery not found");
   }
 
   return getDelivery(id);
 }
 
+/**
+ * trg_validate_delivery owns the status rules, checks the dresses are
+ * completed and stamps dispatched_at / delivered_at.
+ */
 export async function updateDeliveryStatus(
   id: number,
   input: {
     status: "ready" | "dispatched" | "delivered" | "failed" | "cancelled";
-    dispatchedAt?: string;
-    deliveredAt?: string;
     courierName?: string | null;
     trackingNumber?: string | null;
+    deliveryAddress?: string | null;
+    courierCost?: number | null;
     notes?: string | null;
   },
 ) {
-  const current = await pool().query(
-    `SELECT delivery_status, delivery_method
-     FROM delivery
-     WHERE delivery_id = $1`,
-    [id],
-  );
-
-  if (!current.rowCount) {
-    throw new AppError(404, "Delivery not found");
-  }
-
-  const oldStatus = current.rows[0].delivery_status as string;
-  const method = current.rows[0].delivery_method as string;
-
-  const transitions: Record<string, string[]> = {
-    pending: ["ready", "cancelled"],
-    ready: ["dispatched", "delivered", "failed", "cancelled"],
-    dispatched: ["delivered", "failed"],
-    failed: ["ready", "cancelled"],
-  };
-
-  if (!transitions[oldStatus]?.includes(input.status)) {
-    throw new AppError(409, `Delivery cannot transition from ${oldStatus} to ${input.status}`);
-  }
-
-  if (input.status === "dispatched" && method === "pickup") {
-    throw new AppError(409, "Pickup deliveries cannot be dispatched");
-  }
-
-  if (input.status === "delivered" && oldStatus !== "dispatched" && method !== "pickup") {
-    throw new AppError(409, "Courier deliveries must be dispatched before being marked delivered");
-  }
-
-  if (input.status === "dispatched" && (!input.courierName && !input.trackingNumber)) {
-    // Existing courier details may already be stored; validate after merging below.
-    const details = await pool().query(
-      `SELECT courier_name, tracking_number
-       FROM delivery
-       WHERE delivery_id = $1`,
-      [id],
-    );
-
-    if (!details.rows[0].courier_name && !details.rows[0].tracking_number) {
-      throw new AppError(400, "Courier name or tracking number is required before dispatch");
-    }
-  }
-
-  const result = await pool().query(
+  const result = await writeQuery(
     `UPDATE delivery
      SET delivery_status = $2,
-         dispatched_at = CASE
-           WHEN $2 = 'dispatched' THEN COALESCE($3::timestamptz, dispatched_at, CURRENT_TIMESTAMP)
-           ELSE dispatched_at
-         END,
-         delivered_at = CASE
-           WHEN $2 = 'delivered' THEN COALESCE($4::timestamptz, CURRENT_TIMESTAMP)
-           ELSE NULL
-         END,
-         courier_name = COALESCE($5, courier_name),
-         tracking_number = COALESCE($6, tracking_number),
-         notes = CASE WHEN $7 THEN $8 ELSE notes END
+         courier_name = COALESCE($3, courier_name),
+         tracking_number = COALESCE($4, tracking_number),
+         delivery_address = COALESCE($5, delivery_address),
+         courier_cost = COALESCE($6, courier_cost),
+         notes = COALESCE($7, notes)
      WHERE delivery_id = $1
      RETURNING delivery_id`,
     [
       id,
       input.status,
-      input.dispatchedAt ?? null,
-      input.deliveredAt ?? null,
       input.courierName ?? null,
       input.trackingNumber ?? null,
-      input.notes !== undefined,
+      input.deliveryAddress ?? null,
+      input.courierCost ?? null,
       input.notes ?? null,
     ],
   );
 
   if (!result.rowCount) {
     throw new AppError(404, "Delivery not found");
+  }
+
+  return getDelivery(id);
+}
+
+/** Allowed only while the delivery is pending (trg_validate_delivery_item). */
+export async function removeDeliveryItem(id: number, dressId: number) {
+  const result = await writeQuery(
+    "DELETE FROM delivery_item WHERE delivery_id = $1 AND dress_id = $2",
+    [id, dressId],
+  );
+
+  if (!result.rowCount) {
+    throw new AppError(404, "This dress is not in the delivery");
   }
 
   return getDelivery(id);
@@ -325,5 +249,5 @@ export async function getDeliverySummary() {
      FROM v_delivery_summary`,
   );
 
-  return result.rows[0];
+  return camelRow(result.rows[0]);
 }

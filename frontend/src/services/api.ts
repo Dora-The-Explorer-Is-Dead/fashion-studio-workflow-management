@@ -13,11 +13,14 @@
  *      400 validation failures, per-field errors you can map onto form fields.
  *   4. On an expired or invalid token (401), clears it and returns to /login.
  *
+ *   5. Shows the messages procedures raise (RAISE NOTICE / WARNING) as toasts.
+ *
  * Typed functions for every existing endpoint live in services/resources.ts.
  */
 import axios, { AxiosError } from "axios"
+import { toast } from "sonner"
 
-import type { ApiFailure, ApiFieldError, ApiSuccess } from "@/services/types"
+import type { ApiFailure, ApiFieldError, ApiSuccess, DatabaseNotice } from "@/services/types"
 
 const TOKEN_KEY = "fashion-studio.token"
 
@@ -76,20 +79,13 @@ function toApiError(error: AxiosError<ApiFailure>): ApiError {
   const { status, data } = error.response
   const message = data?.message ?? error.message
 
-  if (status === 429) {
-    // app.ts limits the whole API to 100 requests per 15 minutes per IP, and
-    // login to 10. Easy to hit while developing with React Query refetching.
+  if (status === 429 && !data?.message) {
     return new ApiError(status, "Too many requests. Wait a few minutes and try again.")
   }
-
-  if (status === 500) {
-    // The error handler hides every database error behind a generic 500, and
-    // that includes business-rule rejections from triggers (illegal status
-    // change, confirming an order without garment measurements, a duplicate
-    // SKU...). Validate in the UI first; see canTransition() in lib/enums.
-    return new ApiError(status, "The server rejected this action. Check the record's current state and try again.")
+  // Business-rule rejections arrive as 4xx with the database's own message.
+  if (status >= 500) {
+    return new ApiError(status, "Something went wrong on the server. Please try again.")
   }
-
   return new ApiError(status, message, data?.errors)
 }
 
@@ -108,8 +104,26 @@ api.interceptors.request.use((config) => {
   return config
 })
 
+function showNotices(notices: DatabaseNotice[]) {
+  for (const severity of ["WARNING", "NOTICE"]) {
+    const messages = notices.filter((notice) => notice.severity === severity).map((notice) => notice.message)
+    if (messages.length === 0) continue
+    const show = severity === "WARNING" ? toast.warning : toast.success
+    // The last message is the procedure's own summary.
+    show(messages.at(-1), {
+      description: messages.slice(0, -1).join("\n") || undefined,
+      descriptionClassName: "whitespace-pre-line",
+      duration: 7000,
+    })
+  }
+}
+
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const { notices } = (response.data ?? {}) as { notices?: DatabaseNotice[] }
+    if (notices) showNotices(notices)
+    return response
+  },
   (error: AxiosError<ApiFailure>) => {
     const isLoginRequest = error.config?.url?.includes("/auth/login")
     // A wrong password on the login form is also a 401: let the form show it.
@@ -122,13 +136,8 @@ api.interceptors.response.use(
 )
 
 /**
- * Pull `data` out of the success envelope.
- *
- * WATCH OUT — the envelope is not consistent across modules:
- *   customers, wearers   ->  data is WRAPPED:  { data: { customers: [...] } }
- *   everything else      ->  data is BARE:     { data: [...] }
- * So for customers and wearers, also read the inner key. resources.ts already
- * does this, which is the main reason to call those functions instead of `api`.
+ * Pull `data` out of the success envelope. Customers and wearers nest it one
+ * level deeper ({ data: { customers } }); resources.ts handles that.
  */
 export function unwrap<T>(response: { data: ApiSuccess<T> }): T {
   return response.data.data

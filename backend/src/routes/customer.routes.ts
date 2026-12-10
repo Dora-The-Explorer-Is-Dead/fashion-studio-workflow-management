@@ -7,6 +7,7 @@ import {
   patchCustomer,
 } from "../controllers/customer.controller.js";
 
+import { deleteHandler } from "../controllers/delete.controller.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
 
@@ -28,5 +29,7 @@ router.patch(
   authorize("admin", "manager", "sales"),
   patchCustomer,
 );
+
+router.delete("/:id", authorize("admin", "manager", "sales"), deleteHandler("customer"));
 
 export default router;

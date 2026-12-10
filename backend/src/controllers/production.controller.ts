@@ -1,25 +1,17 @@
 import type { RequestHandler } from "express";
 import {
-  confirmOrderParamSchema,
+  assignmentQuerySchema,
+  completeProductionStageSchema,
+  createAssignmentSchema,
   createProductionStageSchema,
   dressIdParamSchema,
   productionStageIdParamSchema,
-  resolveProductionStageSchema,
   scheduleDressStagesSchema,
+  updateAssignmentStatusSchema,
   updateProductionStageSchema,
   updateProductionStageStatusSchema,
 } from "../validators/production.validators.js";
 import * as service from "../services/production.service.js";
-
-export const confirmOrder: RequestHandler = async (req, res, next) => {
-  try {
-    const { id } = confirmOrderParamSchema.parse(req.params);
-    const data = await service.confirmOrder(id);
-    res.json({ success: true, data });
-  } catch (error) {
-    next(error);
-  }
-};
 
 export const getProductionStages: RequestHandler = async (_req, res, next) => {
   try {
@@ -103,6 +95,16 @@ export const postStartDressProduction: RequestHandler = async (req, res, next) =
   }
 };
 
+export const getDressStage: RequestHandler = async (req, res, next) => {
+  try {
+    const { id } = productionStageIdParamSchema.parse(req.params);
+    const data = await service.getDressStage(id);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const patchProductionStageStatus: RequestHandler = async (req, res, next) => {
   try {
     const { id } = productionStageIdParamSchema.parse(req.params);
@@ -112,29 +114,79 @@ export const patchProductionStageStatus: RequestHandler = async (req, res, next)
       input.status,
       input.notes,
     );
-
-    if (!data) {
-      res.status(404).json({ success: false, message: "Scheduled production stage not found." });
-      return;
-    }
-
     res.json({ success: true, data });
   } catch (error) {
     next(error);
   }
 };
 
-export const postResolveProductionStage: RequestHandler = async (req, res, next) => {
+export const postCompleteProductionStage: RequestHandler = async (req, res, next) => {
   try {
     const { id } = productionStageIdParamSchema.parse(req.params);
-    const input = resolveProductionStageSchema.parse(req.body);
-    const data = await service.resolveFailedStage(id, input.resolvingStageId);
+    const input = completeProductionStageSchema.parse(req.body ?? {});
+    const data = await service.completeProductionStage(id, input.resolvesStageId);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+};
 
-    if (!data) {
-      res.status(404).json({ success: false, message: "Scheduled production stage not found." });
-      return;
-    }
+export const getAssignments: RequestHandler = async (req, res, next) => {
+  try {
+    const filters = assignmentQuerySchema.parse(req.query);
+    const data = await service.listAssignments(filters);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+};
 
+export const getAssignment: RequestHandler = async (req, res, next) => {
+  try {
+    const { id } = productionStageIdParamSchema.parse(req.params);
+    const data = await service.getAssignment(id);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const postAssignment: RequestHandler = async (req, res, next) => {
+  try {
+    const { id } = productionStageIdParamSchema.parse(req.params);
+    const input = createAssignmentSchema.parse(req.body);
+    const data = await service.createAssignment(id, input);
+    res.status(201).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const patchAssignmentStatus: RequestHandler = async (req, res, next) => {
+  try {
+    const { id } = productionStageIdParamSchema.parse(req.params);
+    const { status } = updateAssignmentStatusSchema.parse(req.body);
+    const data = await service.updateAssignmentStatus(id, status);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const postStartSession: RequestHandler = async (req, res, next) => {
+  try {
+    const { id } = productionStageIdParamSchema.parse(req.params);
+    const data = await service.startWorkSession(id);
+    res.status(201).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const postEndSession: RequestHandler = async (req, res, next) => {
+  try {
+    const { id } = productionStageIdParamSchema.parse(req.params);
+    const data = await service.endWorkSession(id);
     res.json({ success: true, data });
   } catch (error) {
     next(error);

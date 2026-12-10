@@ -1,42 +1,47 @@
 import { ActionButton } from "@/components/shared/ActionButton"
+import { QueryView } from "@/components/shared/QueryView"
 import { Screen } from "@/components/shared/Screen"
+import { StatusBadge } from "@/components/shared/StatusBadge"
 import { TableCard } from "@/components/shared/TableCard"
-import { USER_ROLE_LABELS } from "@/lib/enums"
-import { users } from "@/services/mock/administration"
+import { useLoad } from "@/lib/data"
+import { USER_ROLE_LABELS, activeStatus } from "@/lib/enums"
+import { formatDateTime } from "@/lib/format"
+import { adminApi } from "@/services/resources"
 
-/*
- * Wireframe 45 — user management.
- *
- * BACKEND: only POST /api/auth/login and GET /api/auth/me exist. There is NO
- * endpoint to list, create or edit users yet (table app_user). Expected:
- * GET /api/users -> AppUser[] (services/types.ts), admin only.
- * Roles are the lowercase values in USER_ROLE_LABELS.
- */
+/* Wireframe 45 — user management (administrators only). */
 export default function AdministrationPage() {
+  const page = useLoad(["users"], adminApi.users)
+
   return (
-    <Screen
-      section="Administration"
-      title="User management"
-      subtitle="Application accounts and access"
-      actions={
-        <>
-          <ActionButton label="Audit log" to="/administration/audit-log" variant="outline" />
-          <ActionButton label="Add user" to="/administration/users/new" />
-        </>
-      }
-    >
-      <TableCard
-        title="Accounts"
-        rows={users}
-        columns={[
-          { key: "fullName", header: "Name" },
-          { key: "email", header: "Email" },
-          { key: "role", header: "Role", format: (value) => USER_ROLE_LABELS[value] },
-          { key: "isActive", header: "Status", format: (value) => (value ? "Active" : "Inactive") },
-        ]}
-        rowLink={(row) => `/administration/users/${row.userId}`}
-        searchable
-      />
-    </Screen>
+    <QueryView query={page}>
+      {(users) => (
+        <Screen
+          section="Administration"
+          title="User management"
+          subtitle="Application accounts and access"
+          actions={
+            <>
+              <ActionButton label="Audit log" to="/administration/audit-log" variant="outline" />
+              <ActionButton label="Add user" to="/administration/users/new" />
+            </>
+          }
+        >
+          <TableCard
+            title="Accounts"
+            rows={users}
+            columns={[
+              { key: "fullName", header: "Name" },
+              { key: "email", header: "Email" },
+              { key: "role", header: "Role", format: (value) => USER_ROLE_LABELS[value] },
+              { key: "lastLoginAt", header: "Last sign-in", format: formatDateTime },
+              { key: "isActive", header: "Status", format: (value) => <StatusBadge status={activeStatus(value)} /> },
+            ]}
+            rowLink={(row) => `/administration/users/${row.userId}`}
+            filters={["role"]}
+            searchable
+          />
+        </Screen>
+      )}
+    </QueryView>
   )
 }

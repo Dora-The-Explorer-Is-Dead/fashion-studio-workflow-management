@@ -5,7 +5,9 @@ import {
   postSizeChart,
   patchSizeChart,
   postChartSize,
+  putChartSize,
 } from "../controllers/size-chart.controller.js";
+import { deleteHandler } from "../controllers/delete.controller.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
 
@@ -32,6 +34,18 @@ router.post(
   "/:id/sizes",
   authorize("admin", "manager", "sales"),
   postChartSize,
+);
+
+router.put(
+  "/:id/sizes/:sizeId",
+  authorize("admin", "manager", "sales"),
+  putChartSize,
+);
+
+router.delete(
+  "/:id/sizes/:sizeId",
+  authorize("admin", "manager", "sales"),
+  deleteHandler("chartSize", "sizeId"),
 );
 
 export default router;

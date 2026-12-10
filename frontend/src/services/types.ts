@@ -1,32 +1,13 @@
 /**
- * API CONTRACT — response and request shapes for the Express backend.
+ * API CONTRACT — response and request shapes of the Express backend.
  *
- * Source of truth: fashion-studio-workflow-management, branch feature/backend-api
- *   - backend/src/services/*.service.ts   (the format* functions = response shapes)
- *   - backend/src/validators/*.ts         (request bodies and query params)
- *   - database/schema.sql                 (CHECK constraints = enum values)
- *
- * Conventions the backend follows:
- *   - JSON keys are camelCase (services map snake_case columns before responding).
- *   - IDs are positive integers, never strings like "ORD-001". Display refs such
- *     as "ORD-001" are produced on the frontend by formatOrderRef() in lib/format.
- *   - Money (NUMERIC) is converted to a JS number by the services that exist today.
- *
- * DATES — read this before rendering any date:
- *   ApiDate      = a Postgres DATE column. node-postgres turns DATE into a JS Date at
- *                  local midnight on the SERVER, so it arrives as a full timestamp,
- *                  e.g. 20 Nov 2026 arrives as "2026-11-19T19:00:00.000Z" when the
- *                  server runs in Karachi. Never slice(0, 10) it: that shows the 19th.
- *                  Always render through formatDate() in lib/format.
- *   ApiTimestamp = a TIMESTAMPTZ column. Arrives as a correct ISO instant.
- *   When SENDING a DATE field, send "YYYY-MM-DD" (the value of <input type="date">).
- *
- * Modules marked "NO ENDPOINT YET" have tables in schema.sql but no Express routes.
- * Their types are derived from the schema using the same camelCase convention, so
- * whoever writes those endpoints should return exactly these shapes.
+ *   - Keys are camelCase; IDs are integers ("ORD-001" is display only).
+ *   - Enum values mirror the CHECK constraints in database/schema.sql.
+ *   - Totals, balances, stock, progress and health are columns of the
+ *     database views (database/views.sql). Display them; never recompute them.
  */
 
-/** DATE column. See the note above: render with formatDate(), never slice it. */
+/** DATE column: "YYYY-MM-DD". */
 export type ApiDate = string
 /** TIMESTAMPTZ column, ISO 8601. */
 export type ApiTimestamp = string
@@ -37,7 +18,9 @@ export type IsoDateInput = string
 /* Envelope (backend/src/middleware/error-handler.ts + controllers)    */
 /* ------------------------------------------------------------------ */
 
-export type ApiSuccess<T> = { success: true; message?: string; data: T }
+/** RAISE NOTICE / RAISE WARNING output of the procedures a request ran. */
+export type DatabaseNotice = { severity: string; message: string }
+export type ApiSuccess<T> = { message?: string; data: T; notices?: DatabaseNotice[] }
 
 export type ApiFieldError = { field: string; message: string }
 
@@ -48,7 +31,7 @@ export type ApiFailure = {
   errors?: ApiFieldError[]
 }
 
-/** Shared list query params. limit is 1-100 (default 20), offset >= 0. */
+/** Shared list query params. limit is 1-500, offset >= 0. */
 export type PageQuery = { limit?: number; offset?: number }
 
 /* ------------------------------------------------------------------ */
@@ -115,6 +98,7 @@ export type Customer = {
   phone: string
   email: string | null
   address: string | null
+  orderCount: number
 }
 /** fullName 2-100 chars, phone 1-20 chars. Send email "" or null to clear it. */
 export type CustomerInput = {
@@ -131,7 +115,13 @@ export type CustomerQuery = PageQuery & { q?: string }
 /* A wearer is NOT linked to a customer in the schema.                 */
 /* ------------------------------------------------------------------ */
 
-export type Wearer = { wearerId: number; fullName: string; notes: string | null }
+export type Wearer = {
+  wearerId: number
+  fullName: string
+  notes: string | null
+  measurementCount: number
+  latestMeasurementDate: ApiDate | null
+}
 export type WearerInput = { fullName: string; notes?: string | null }
 
 /** UNIT IS NOT DEFINED in the schema. Sample data implies inches; confirm with the team. */
@@ -172,8 +162,9 @@ export type Collection = {
   collectionName: string
   launchDate: ApiDate | null
   description: string | null
+  articleCount: number
 }
-/** collectionName 1-150 chars and UNIQUE (a duplicate currently returns a bare 500). */
+/** collectionName 1-150 chars and UNIQUE. */
 export type CollectionInput = {
   collectionName: string
   launchDate?: IsoDateInput | null
@@ -216,6 +207,7 @@ export type SizeChart = {
   isStandard: boolean
   isActive: boolean
   createdAt: ApiTimestamp
+  sizeCount: number
 }
 /**
  * One row of a chart. `measurements` is free-form JSONB keyed by measurement name.
@@ -233,7 +225,7 @@ export type SizeChartDetail = SizeChart & { sizes: SizeChartSize[] }
 export type SizeChartInput = { chartName: string; isStandard?: boolean }
 /** PATCH /size-charts/:id accepts ONLY isActive. Charts cannot be renamed. */
 export type SizeChartUpdate = { isActive: boolean }
-/** POST /size-charts/:id/sizes. Existing sizes cannot be edited or deleted via the API. */
+/** POST /size-charts/:id/sizes and PUT /size-charts/:id/sizes/:sizeId. */
 export type SizeChartSizeInput = { sizeLabel: string; measurements: Record<string, number> }
 
 /* ------------------------------------------------------------------ */
@@ -249,12 +241,14 @@ export type Order = {
   requiredDate: ApiDate | null
   notes: string | null
   createdAt: ApiTimestamp
+  /** From view v_order_payment_summary. */
+  dressTotal: number
+  deliveryTotal: number
+  orderTotal: number
+  totalPaid: number
+  outstandingBalance: number
+  paymentStatus: PaymentStatus
 }
-/**
- * The API returns NO total, paid or balance figures for an order, on the list
- * or the detail. Derive them with summariseOrder() in lib/format, which mirrors
- * the database view v_order_payment_summary.
- */
 export type OrderDetail = Order & { dresses: OrderDress[]; payments: OrderPayment[] }
 /** POST /orders. New orders are always created as "draft" (a trigger enforces it). */
 export type OrderInput = {
@@ -262,16 +256,6 @@ export type OrderInput = {
   requiredDate?: IsoDateInput | null
   notes?: string | null
 }
-/**
- * PATCH /orders/:id/status. Legal transitions (trigger fn_validate_order_status):
- *   draft -> confirmed | cancelled
- *   confirmed -> in_production | cancelled
- *   in_production -> completed
- * Confirming needs >= 1 non-cancelled dress AND a garment measurement on every one.
- * Anything else is rejected by the database, which currently reaches the client as
- * a bare 500 "Internal server error". Check canTransition() before calling.
- */
-export type OrderStatusUpdate = { orderStatus: OrderStatus }
 /** GET /orders?customerId=&status=  (there is NO free-text search param). */
 export type OrderQuery = PageQuery & { customerId?: number; status?: OrderStatus }
 
@@ -289,6 +273,9 @@ export type OrderDress = {
   requiredDate: ApiDate | null
   designNotes: string | null
   dressStatus: DressStatus
+  sizeLabel: string | null
+  /** False until recorded (custom) or copied from the chart on confirmation (standard). */
+  hasGarmentMeasurement: boolean
 }
 /** A payment as embedded in GET /orders/:id (no orderId field on this shape). */
 export type OrderPayment = {
@@ -304,7 +291,7 @@ export type OrderPayment = {
 /* Dresses  —  /api/dresses  (NOT wrapped)                             */
 /* ------------------------------------------------------------------ */
 
-export type Dress = OrderDress & { orderId: number }
+export type Dress = Omit<OrderDress, "sizeLabel" | "hasGarmentMeasurement"> & { orderId: number }
 export type GarmentMeasurement = {
   sizeLabel: string | null
   sourceChartName: string | null
@@ -331,16 +318,9 @@ export type DressInput = {
   agreedPrice: number
   requiredDate?: IsoDateInput | null
   designNotes?: string | null
-}
-/**
- * POST /dresses/:id/measurements. One per dress (dress_id is the primary key),
- * and REQUIRED for every dress before the order can be confirmed.
- */
-export type GarmentMeasurementInput = {
-  sizeLabel?: string | null
-  sourceChartName?: string | null
-  measurements: Record<string, number>
-  notes?: string | null
+  /** Custom sizing only. Saved with the dress in one transaction. */
+  garmentMeasurements?: Record<string, number> | null
+  garmentNotes?: string | null
 }
 export type DressQuery = PageQuery & { orderId?: number; wearerId?: number; status?: DressStatus }
 
@@ -360,7 +340,7 @@ export type PaymentInput = {
 export type PaymentQuery = PageQuery & { orderId?: number }
 
 /* ------------------------------------------------------------------ */
-/* NO ENDPOINT YET — shapes derived from schema.sql                    */
+/* Employees, attendance and payroll                                   */
 /* ------------------------------------------------------------------ */
 
 export type Employee = {
@@ -368,7 +348,6 @@ export type Employee = {
   fullName: string
   phone: string | null
   address: string | null
-  /** Free text, VARCHAR(100). The editor's select list is a convenience only. */
   jobTitle: string
   compensationType: CompensationType
   hireDate: ApiDate
@@ -376,7 +355,23 @@ export type Employee = {
   notes: string | null
 }
 
-/** Only one open agreement (effectiveTo null) per employee. weeklyWage > 0. */
+/** weeklyWage is required for wage employees and not allowed for piece rate. */
+export type EmployeeInput = {
+  fullName: string
+  phone: string | null
+  address: string | null
+  jobTitle: string
+  compensationType: CompensationType
+  hireDate?: IsoDateInput
+  notes: string | null
+  weeklyWage?: number
+  overtimeHourlyRate?: number
+}
+
+export type EmployeeUpdate = Omit<EmployeeInput, "compensationType" | "hireDate" | "weeklyWage" | "overtimeHourlyRate"> & {
+  isActive: boolean
+}
+
 export type EmployeeCompensation = {
   compensationId: number
   employeeId: number
@@ -387,36 +382,52 @@ export type EmployeeCompensation = {
   notes: string | null
 }
 
-/**
- * checkIn / checkOut are TIMESTAMPTZ, not times of day: combine the date and
- * the <input type="time"> value with toApiTimestamp(). Rules: status "present"
- * requires checkIn; any other status requires BOTH to be null; checkOut > checkIn.
- */
-export type AttendanceRecord = {
-  attendanceId: number
-  employeeId: number
-  employeeName: string
-  attendanceDate: ApiDate
-  checkIn: ApiTimestamp | null
-  checkOut: ApiTimestamp | null
-  attendanceStatus: AttendanceStatus
+export type CompensationInput = {
+  weeklyWage: number
+  overtimeHourlyRate: number
+  effectiveFrom: IsoDateInput
   notes: string | null
 }
 
-/**
- * netPayable is a GENERATED column: regularWages + overtimeEarnings
- * + pieceEarnings - deductions. Never send it.
- * Period must be exactly 7 days and must have ended (Asia/Karachi).
- */
+/** View v_employee_attendance_summary. Overtime is time after 20:00. */
+export type AttendanceRecord = {
+  attendanceId: number
+  employeeId: number
+  fullName: string
+  jobTitle: string
+  attendanceDate: ApiDate
+  attendanceStatus: AttendanceStatus
+  checkIn: ApiTimestamp | null
+  checkOut: ApiTimestamp | null
+  totalHours: number | null
+  regularHours: number | null
+  overtimeHours: number | null
+  recordStatus: "incomplete" | "recorded"
+  notes: string | null
+}
+
+export type AttendanceUpdate = {
+  status: AttendanceStatus
+  checkIn: ApiTimestamp | null
+  checkOut: ApiTimestamp | null
+  notes: string | null
+}
+
+export type AttendanceInput = AttendanceUpdate & { employeeId: number; attendanceDate: IsoDateInput }
+
+/** View v_payroll_summary. */
 export type Payroll = {
   payrollId: number
   employeeId: number
   employeeName: string
+  jobTitle: string
+  compensationType: CompensationType
   periodStart: ApiDate
   periodEnd: ApiDate
   regularWages: number
   overtimeEarnings: number
   pieceEarnings: number
+  grossEarnings: number
   deductions: number
   netPayable: number
   payrollStatus: PayrollStatus
@@ -424,6 +435,23 @@ export type Payroll = {
   notes: string | null
 }
 
+export type PayrollSummary = {
+  draftCount: number
+  approvedCount: number
+  paidCount: number
+  pendingApprovalTotal: number
+  outstandingTotal: number
+  paidTotal: number
+}
+
+export type PayrollPeriod = { periodStart: IsoDateInput; periodEnd: IsoDateInput }
+export type PayrollInput = PayrollPeriod & { employeeId: number; deductions: number; notes: string | null }
+
+/* ------------------------------------------------------------------ */
+/* Inventory                                                           */
+/* ------------------------------------------------------------------ */
+
+/** View v_inventory_stock. Stock is the sum of the transactions. */
 export type Material = {
   materialId: number
   materialCode: string
@@ -432,32 +460,48 @@ export type Material = {
   colour: string | null
   unitOfMeasure: string
   reorderLevel: number
-  description: string | null
   isActive: boolean
-}
-/** From view v_inventory_stock (columns available_stock, stock_status, quantity_below_threshold). */
-export type MaterialStock = Material & {
   availableStock: number
   stockStatus: StockStatus
   quantityBelowThreshold: number
 }
+export type MaterialDetail = Material & { description: string | null }
 
-/**
- * quantity is ALWAYS positive; the direction comes from transactionType.
- * supplierId is required for purchase / supplier_return and forbidden otherwise.
- * dressId is required for consumption / production_return, optional for wastage,
- * forbidden otherwise. unitCost is required for purchase.
- * Write through procedure sp_record_inventory_transaction.
- */
+/** materialCode cannot change after creation. */
+export type MaterialInput = {
+  materialName: string
+  materialCode: string
+  category: string
+  colour: string | null
+  unitOfMeasure: string
+  reorderLevel: number
+  description: string | null
+}
+
+/** quantity is ALWAYS positive; the direction comes from transactionType. */
 export type InventoryTransaction = {
   transactionId: number
   materialId: number
+  materialName: string
   supplierId: number | null
+  supplierName: string | null
   dressId: number | null
+  dressName: string | null
   transactionType: InventoryTransactionType
   quantity: number
   unitCost: number | null
   transactionDate: ApiTimestamp
+  referenceNumber: string | null
+  notes: string | null
+}
+
+export type InventoryTransactionInput = {
+  materialId: number
+  transactionType: InventoryTransactionType
+  quantity: number
+  supplierId: number | null
+  dressId: number | null
+  unitCost: number | null
   referenceNumber: string | null
   notes: string | null
 }
@@ -472,54 +516,43 @@ export type Supplier = {
   notes: string | null
   isActive: boolean
 }
+export type SupplierInput = Omit<Supplier, "supplierId" | "isActive">
 
-/** Pickup deliveries cannot have courier, tracking or dispatch details. */
-export type Delivery = {
-  deliveryId: number
-  orderId: number
-  deliveryMethod: DeliveryMethod
-  recipientName: string
-  recipientPhone: string | null
-  /** Required unless deliveryMethod is "pickup". */
-  deliveryAddress: string | null
-  courierName: string | null
-  trackingNumber: string | null
-  /** Charged to the customer; counts toward the order total. */
-  deliveryCharge: number
-  /** Paid by the studio to the courier. */
-  courierCost: number | null
-  scheduledDate: ApiDate | null
-  dispatchedAt: ApiTimestamp | null
-  deliveredAt: ApiTimestamp | null
-  deliveryStatus: DeliveryStatus
-  notes: string | null
-}
+/* ------------------------------------------------------------------ */
+/* Production                                                          */
+/* ------------------------------------------------------------------ */
 
-/** Table app_user. There are no user-management endpoints yet, only login and /me. */
-export type AppUser = AuthUser & {
-  employeeId: number | null
-  isActive: boolean
-  lastLoginAt: ApiTimestamp | null
-}
-
-export type AuditRecord = {
-  auditId: number
-  userId: number | null
-  userName: string | null
-  tableName: string
-  /** JSONB primary key of the changed row, e.g. { "order_id": 3 }. */
-  recordId: Record<string, number>
-  action: AuditAction
-  changedAt: ApiTimestamp
-}
-
-/** Production stage catalogue (table production_stage), seeded by seed.sql. */
+/** Stage catalogue (table production_stage). */
 export type ProductionStage = {
   stageId: number
   stageName: string
+  description: string | null
   displayOrder: number
   expectedDurationHours: number | null
   isActive: boolean
+}
+
+/** View v_production_progress. */
+export type DressProgress = {
+  dressId: number
+  orderId: number
+  orderStatus: OrderStatus
+  dressName: string
+  dressStatus: DressStatus
+  customerId: number
+  customerName: string
+  wearerName: string
+  /** The dress's own required date, falling back to the order's. */
+  requiredDate: ApiDate | null
+  totalStages: number
+  completedStages: number
+  pendingStages: number
+  activeStages: number
+  failedStages: number
+  overdueStages: number
+  /** 0-100. */
+  progressPercentage: number
+  productionHealth: ProductionHealth
 }
 
 /**
@@ -541,7 +574,32 @@ export type DressStage = {
   notes: string | null
 }
 
-/** agreedPiecePayment is required (> 0) for piece_rate and must be null for wage. */
+export type DressProduction = DressProgress & {
+  stages: (DressStage & { assigneeNames: string | null; isRetry: boolean })[]
+  /** View v_dress_material_cost. Null while any transaction has no unit cost. */
+  materialCost: { totalMaterialCost: number | null; costingStatus: "not_recorded" | "incomplete" | "recorded" }
+  /** View v_dress_labour_cost. */
+  labourCost: { totalLabourHours: number; committedPieceCost: number }
+}
+
+export type DressStageDetail = DressStage & {
+  dressName: string
+  dressStatus: DressStatus
+  orderId: number
+  /** The unresolved failed attempt that completing this stage will resolve. */
+  resolvesStageId: number | null
+  /** A later attempt at the same stage, if one is scheduled. */
+  retryStageId: number | null
+  assignments: ProductionAssignment[]
+}
+
+export type ScheduledStageInput = {
+  stageId: number
+  scheduledStart?: ApiTimestamp | null
+  dueAt?: ApiTimestamp | null
+  notes?: string | null
+}
+
 export type ProductionAssignment = {
   assignmentId: number
   dressStageId: number
@@ -552,34 +610,134 @@ export type ProductionAssignment = {
   assignmentStatus: AssignmentStatus
   assignedAt: ApiTimestamp
   completedAt: ApiTimestamp | null
+  notes: string | null
+  stageName: string
+  stageStatus: StageStatus
+  dressId: number
+  dressName: string
 }
 
-/** Only one open session (endedAt null) per assignment. */
+/** endedAt and minutes are null while the session is open. */
 export type WorkSession = {
   sessionId: number
-  assignmentId: number
   startedAt: ApiTimestamp
   endedAt: ApiTimestamp | null
+  minutes: number | null
+}
+export type AssignmentDetail = ProductionAssignment & { sessions: WorkSession[] }
+
+/** The pay type is taken from the employee. Piece rate needs a payment; wage must not have one. */
+export type AssignmentInput = { employeeId: number; agreedPiecePayment: number | null; notes: string | null }
+
+/* ------------------------------------------------------------------ */
+/* Deliveries                                                          */
+/* ------------------------------------------------------------------ */
+
+/** View v_delivery_summary. */
+export type Delivery = {
+  deliveryId: number
+  orderId: number
+  customerName: string
+  deliveryMethod: DeliveryMethod
+  recipientName: string
+  recipientPhone: string | null
+  deliveryAddress: string | null
+  courierName: string | null
+  trackingNumber: string | null
+  /** Charged to the customer; counts toward the order total. */
+  deliveryCharge: number
+  /** Paid by the studio to the courier. */
+  courierCost: number | null
+  scheduledDate: ApiDate | null
+  dispatchedAt: ApiTimestamp | null
+  deliveredAt: ApiTimestamp | null
+  deliveryStatus: DeliveryStatus
+  deliveryHealth: string
+  allDressesReady: boolean
+  totalDresses: number
+  notes: string | null
+}
+export type DeliveryItem = { dressId: number; dressName: string; dressStatus: DressStatus; agreedPrice: number }
+export type DeliveryDetail = Delivery & { items: DeliveryItem[] }
+
+export type DeliveryInput = {
+  orderId: number
+  deliveryMethod: DeliveryMethod
+  recipientName: string
+  recipientPhone: string | null
+  deliveryAddress: string | null
+  deliveryCharge: number
+  scheduledDate: IsoDateInput | null
+  dressIds: number[]
+  notes: string | null
 }
 
-/** From view v_production_progress (camelCased columns). */
-export type DressProgress = {
-  dressId: number
-  orderId: number
-  dressName: string
-  dressStatus: DressStatus
-  customerId: number
-  customerName: string
-  wearerName: string
-  /** The dress's own required date, falling back to the order's. */
-  requiredDate: ApiDate | null
-  totalStages: number
-  completedStages: number
-  pendingStages: number
-  activeStages: number
-  failedStages: number
-  overdueStages: number
-  /** 0-100. */
-  progressPercentage: number
-  productionHealth: ProductionHealth
+export type DeliveryStatusInput = {
+  status: Exclude<DeliveryStatus, "pending">
+  courierName?: string | null
+  trackingNumber?: string | null
+  deliveryAddress?: string | null
+  courierCost?: number | null
+  notes?: string | null
 }
+
+/* ------------------------------------------------------------------ */
+/* Administration and reports                                          */
+/* ------------------------------------------------------------------ */
+
+export type AppUser = AuthUser & {
+  employeeId: number | null
+  isActive: boolean
+  lastLoginAt: ApiTimestamp | null
+}
+
+export type AppUserInput = {
+  fullName: string
+  email: string
+  role: UserRole
+  employeeId: number | null
+  isActive: boolean
+  /** Required on creation; null keeps the current password on edit. */
+  password: string | null
+}
+
+/** Written by the trg_audit_* triggers. */
+export type AuditRecord = {
+  auditId: number
+  userId: number | null
+  userName: string | null
+  tableName: string
+  /** Primary key of the changed row, e.g. { "order_id": 3 }. */
+  recordId: Record<string, number>
+  action: AuditAction
+  oldData: Record<string, unknown> | null
+  newData: Record<string, unknown> | null
+  changedAt: ApiTimestamp
+}
+
+/** View v_studio_dashboard: one row of figures (only those shown are listed). */
+export type Dashboard = {
+  activeOrders: number
+  draftOrders: number
+  dressesInProduction: number
+  delayedDresses: number
+  outstandingCustomerPayments: number
+  lowStockMaterials: number
+  outOfStockMaterials: number
+  employeesCurrentlyWorking: number
+  readyForPickup: number
+  readyForDispatch: number
+  deliveriesInTransit: number
+}
+
+export type FinancialOverview = {
+  customerPaymentsReceived: number
+  customerOutstanding: number
+  recordedMaterialCost: number
+  recordedLabourHours: number
+  payrollPaid: number
+  payrollOutstanding: number
+}
+
+/** A row of any report view, keyed by camelCased column name. */
+export type ReportRow = Record<string, string | number | boolean | null>

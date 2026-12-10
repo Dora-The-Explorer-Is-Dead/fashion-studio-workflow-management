@@ -1,4 +1,5 @@
-import { getPool } from "../config/database.js";
+import { getPool, writeQuery } from "../config/database.js";
+import { camelRow, camelRows } from "../utils/rows.js";
 
 const query = (text: string, values?: unknown[]) =>
   getPool().query(text, values);
@@ -32,7 +33,7 @@ export async function listPayroll(filters: {
     ],
   );
 
-  return result.rows;
+  return camelRows(result.rows);
 }
 
 export async function getPayroll(id: number) {
@@ -47,7 +48,7 @@ export async function getPayroll(id: number) {
     throw new AppError(404, "Payroll record not found");
   }
 
-  return result.rows[0];
+  return camelRow(result.rows[0]);
 }
 
 export async function generatePayroll(input: {
@@ -57,7 +58,7 @@ export async function generatePayroll(input: {
   deductions?: number;
   notes?: string | null;
 }) {
-  await query(
+  await writeQuery(
     `CALL sp_generate_weekly_payroll($1, $2::date, $3::date, $4, $5)`,
     [
       input.employeeId,
@@ -84,14 +85,14 @@ export async function generatePayroll(input: {
     throw new AppError(500, "Payroll procedure completed but no payroll record was found");
   }
 
-  return result.rows[0];
+  return camelRow(result.rows[0]);
 }
 
 export async function generateAllPayroll(input: {
   periodStart: string;
   periodEnd: string;
 }) {
-  await query(
+  await writeQuery(
     `CALL sp_generate_all_weekly_payroll($1::date, $2::date)`,
     [input.periodStart, input.periodEnd],
   );
@@ -106,49 +107,22 @@ export async function generateAllPayroll(input: {
     [input.periodStart, input.periodEnd],
   );
 
-  return result.rows;
+  return camelRows(result.rows);
 }
 
+/** Transitions, cancellation reasons and paid_at are the procedure's job. */
 export async function updatePayrollStatus(
   id: number,
   status: "approved" | "paid" | "cancelled",
   notes?: string | null,
 ) {
-  const existing = await query(
-    `SELECT payroll_status
-     FROM employee_payroll
-     WHERE payroll_id = $1`,
-    [id],
-  );
+  await writeQuery("CALL sp_update_payroll_status($1, $2, $3)", [
+    id,
+    status,
+    notes ?? null,
+  ]);
 
-  if (!existing.rowCount) {
-    throw new AppError(404, "Payroll record not found");
-  }
-
-  const currentStatus = existing.rows[0].payroll_status as string;
-
-  const validTransitions: Record<string, string[]> = {
-    draft: ["approved", "cancelled"],
-    approved: ["paid", "cancelled"],
-  };
-
-  if (!validTransitions[currentStatus]?.includes(status)) {
-    throw new AppError(
-      409,
-      `Payroll cannot transition from ${currentStatus} to ${status}`,
-    );
-  }
-
-  const result = await query(
-    `UPDATE employee_payroll
-     SET payroll_status = $2,
-         notes = CASE WHEN $3::boolean THEN $4 ELSE notes END
-     WHERE payroll_id = $1
-     RETURNING payroll_id`,
-    [id, status, notes !== undefined, notes ?? null],
-  );
-
-  return getPayroll(result.rows[0].payroll_id);
+  return getPayroll(id);
 }
 
 export async function getPayrollSummary(filters: {
@@ -170,5 +144,5 @@ export async function getPayrollSummary(filters: {
     [filters.from ?? null, filters.to ?? null],
   );
 
-  return result.rows[0];
+  return camelRow(result.rows[0]);
 }

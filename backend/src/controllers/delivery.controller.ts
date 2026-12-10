@@ -6,6 +6,7 @@ import {
   updateDeliverySchema,
   deliveryStatusSchema,
   deliveryIdParamSchema,
+  deliveryItemParamSchema,
 } from "../validators/delivery.validators.js";
 
 export async function list(req: Request, res: Response, next: NextFunction) {
@@ -57,6 +58,15 @@ export async function updateStatus(req: Request, res: Response, next: NextFuncti
 export async function summary(_req: Request, res: Response, next: NextFunction) {
   try {
     res.json({ data: await service.getDeliverySummary() });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function removeItem(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { id, dressId } = deliveryItemParamSchema.parse(req.params);
+    res.json({ data: await service.removeDeliveryItem(id, dressId) });
   } catch (error) {
     next(error);
   }

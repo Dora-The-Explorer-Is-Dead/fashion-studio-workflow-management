@@ -1,30 +1,48 @@
-import { ActionButton } from "@/components/shared/ActionButton"
 import { FormCard } from "@/components/shared/FormCard"
-import { Screen } from "@/components/shared/Screen"
+import { FormScreen } from "@/components/shared/FormScreen"
+import { QueryView } from "@/components/shared/QueryView"
+import { RuleNote } from "@/components/shared/RuleNote"
+import { useLoad, useRouteId } from "@/lib/data"
+import { DELIVERY_METHOD_LABELS } from "@/lib/enums"
+import { formatDeliveryRef } from "@/lib/format"
+import { deliveriesApi } from "@/services/resources"
 
-/*
- * Wireframe 43 — dispatch shipment. Route: /deliveries/:deliveryId/dispatch
- *
- * BACKEND: NO ENDPOINT YET. Updates the delivery: courierName, trackingNumber,
- * courierCost >= 0, deliveryAddress, deliveryStatus -> "dispatched" with
- * dispatchedAt set (server time). Not allowed for pickup deliveries.
- */
+/* Wireframe 43 — dispatch shipment. Route: /deliveries/:deliveryId/dispatch */
 export default function DispatchPage() {
+  const deliveryId = useRouteId("deliveryId")!
+  const page = useLoad(["deliveries", deliveryId], () => deliveriesApi.get(deliveryId))
+
   return (
-    <Screen
-      section="Deliveries"
-      title="Dispatch shipment"
-      subtitle="DEL-001 · Domestic"
-      actions={<ActionButton label="Confirm dispatch" to="/deliveries/1" demoSave />}
-    >
-      <FormCard
-        fields={[
-          { label: "Courier", name: "courierName", value: "TCS", required: true, maxLength: 100 },
-          { label: "Tracking number", name: "trackingNumber", value: "TEST-TCS-001", maxLength: 150 },
-          { label: "Courier cost", name: "courierCost", type: "number", value: "350", min: 0, step: 0.01 },
-          { label: "Delivery address", name: "deliveryAddress", value: "Karachi", required: true },
-        ]}
-      />
-    </Screen>
+    <QueryView query={page}>
+      {(delivery) => (
+        <FormScreen
+          section="Deliveries"
+          title="Dispatch shipment"
+          subtitle={`${formatDeliveryRef(deliveryId)} · ${DELIVERY_METHOD_LABELS[delivery.deliveryMethod]} · ${delivery.recipientName}`}
+          submitLabel="Confirm dispatch"
+          success="Shipment dispatched"
+          onSubmit={async (values) => {
+            await deliveriesApi.setStatus(deliveryId, {
+              status: "dispatched",
+              courierName: values.required("courierName"),
+              trackingNumber: values.required("trackingNumber"),
+              courierCost: values.number("courierCost"),
+              deliveryAddress: values.required("deliveryAddress"),
+            })
+            return `/deliveries/${deliveryId}`
+          }}
+        >
+          <FormCard
+            fields={[
+              { label: "Courier", name: "courierName", value: delivery.courierName ?? "", required: true, maxLength: 100, suggestions: ["TCS", "Skynet", "DHL"] },
+              { label: "Tracking number", name: "trackingNumber", value: delivery.trackingNumber ?? "", required: true, maxLength: 150 },
+              { label: "Courier cost (Rs.)", name: "courierCost", type: "number", value: String(delivery.courierCost ?? ""), min: 0, step: 0.01 },
+              { label: "Delivery address", name: "deliveryAddress", type: "textarea", value: delivery.deliveryAddress ?? "", required: true },
+            ]}
+          />
+          <RuleNote text="Courier, tracking number and address are locked after dispatch." />
+        </FormScreen>
+      )}
+    </QueryView>
   )
 }

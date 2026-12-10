@@ -1,4 +1,4 @@
-import { getPool } from "../config/database.js";
+import { getPool, withTransaction, writeQuery } from "../config/database.js";
 import { AppError } from "../middleware/error-handler.js";
 import type {
   CreateDressInput,
@@ -116,8 +116,9 @@ export async function getDressById(id: number) {
 }
 
 export async function createDress(input: CreateDressInput) {
-  const result = await getPool().query<DressRow>(
-    `WITH inserted AS (
+  return withTransaction(async (client) => {
+    const result = await client.query<DressRow>(
+      `WITH inserted AS (
        INSERT INTO dress (
          order_id,
          wearer_id,
@@ -149,32 +150,69 @@ export async function createDress(input: CreateDressInput) {
        i.dress_status
      FROM inserted i
      JOIN wearer w ON w.wearer_id = i.wearer_id`,
-    [
-      input.orderId,
-      input.wearerId,
-      input.articleId ?? null,
-      input.sizeChartSizeId ?? null,
-      input.measurementId ?? null,
-      input.dressName,
-      input.sizingType,
-      input.agreedPrice,
-      input.requiredDate ?? null,
-      input.designNotes ?? null,
-    ],
-  );
+      [
+        input.orderId,
+        input.wearerId,
+        input.articleId ?? null,
+        input.sizeChartSizeId ?? null,
+        input.measurementId ?? null,
+        input.dressName,
+        input.sizingType,
+        input.agreedPrice,
+        input.requiredDate ?? null,
+        input.designNotes ?? null,
+      ],
+    );
 
-  if (!result.rows[0]) {
-    throw new AppError(400, "Could not create dress.");
-  }
+    if (!result.rows[0]) {
+      throw new AppError(400, "Could not create dress.");
+    }
 
-  return formatDress(result.rows[0]);
+    const dress = formatDress(result.rows[0]);
+
+    if (
+      input.garmentMeasurements &&
+      Object.keys(input.garmentMeasurements).length > 0
+    ) {
+      await client.query(
+        `INSERT INTO dress_measurement (dress_id, measurements, notes)
+       VALUES ($1, $2::jsonb, $3)`,
+        [
+          dress.dressId,
+          JSON.stringify(input.garmentMeasurements),
+          input.garmentNotes ?? null,
+        ],
+      );
+    }
+
+    return dress;
+  });
+}
+
+/**
+ * Remove a dress from a draft order. trg_protect_dress_measurement refuses to
+ * delete the snapshot once the order is confirmed, which blocks the delete.
+ */
+export async function deleteDress(id: number) {
+  await withTransaction(async (client) => {
+    await client.query("DELETE FROM dress_measurement WHERE dress_id = $1", [
+      id,
+    ]);
+    const result = await client.query("DELETE FROM dress WHERE dress_id = $1", [
+      id,
+    ]);
+
+    if (result.rowCount === 0) {
+      throw new AppError(404, "Dress not found.");
+    }
+  });
 }
 
 export async function createDressMeasurement(
   dressId: number,
   input: CreateDressMeasurementInput,
 ) {
-  const result = await getPool().query(
+  const result = await writeQuery(
     `INSERT INTO dress_measurement (
        dress_id,
        size_label,

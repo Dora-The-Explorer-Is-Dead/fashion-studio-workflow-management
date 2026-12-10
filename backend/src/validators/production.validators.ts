@@ -34,22 +34,33 @@ export const scheduleDressStagesSchema = z.object({
   stages: z.array(
     z.object({
       stageId: positiveId,
-      scheduledStart: z.string().datetime().optional().nullable(),
-      dueAt: z.string().datetime().optional().nullable(),
+      scheduledStart: z.string().datetime({ offset: true }).optional().nullable(),
+      dueAt: z.string().datetime({ offset: true }).optional().nullable(),
       notes: optionalText,
     }),
   ).min(1),
 });
 
 export const updateProductionStageStatusSchema = z.object({
-  status: z.enum(["in_progress", "completed", "failed", "cancelled"]),
+  status: z.enum(["in_progress", "failed", "cancelled"]),
   notes: optionalText,
 });
 
-export const resolveProductionStageSchema = z.object({
-  resolvingStageId: positiveId,
+export const completeProductionStageSchema = z.object({
+  resolvesStageId: positiveId.optional().nullable(),
 });
 
-export const confirmOrderParamSchema = z.object({
-  id: positiveId,
+export const assignmentQuerySchema = z.object({
+  employeeId: positiveId.optional(),
+  dressStageId: positiveId.optional(),
+});
+
+export const createAssignmentSchema = z.object({
+  employeeId: positiveId,
+  agreedPiecePayment: z.number().positive().optional().nullable(),
+  notes: optionalText,
+});
+
+export const updateAssignmentStatusSchema = z.object({
+  status: z.enum(["completed", "cancelled"]),
 });

@@ -1,6 +1,7 @@
 import { NavLink } from "react-router-dom"
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { useCan } from "@/lib/session"
 import { cn } from "@/lib/utils"
 import { navGroups } from "@/routes/navigation"
 
@@ -23,16 +24,13 @@ const fullLink = ({ isActive }: { isActive: boolean }) =>
     isActive && "border-primary bg-accent text-primary font-medium"
   )
 
-/**
- * Every item is shown to every user today. Once login is wired, filter by
- * the user's role (authApi.me().role) so nobody is offered a screen whose
- * writes the backend will refuse with 403. Current backend write permissions:
- *   customers, wearers, catalogue, orders, dresses  -> admin, manager, sales
- *   payments                                        -> + accounts
- *   size chart activation                           -> admin, manager only
- */
+/** Shows only the sections the signed-in role can use. */
 export function SidebarNav({ variant = "rail", onNavigate }: SidebarNavProps) {
   const isRail = variant === "rail"
+  const can = useCan()
+  const groups = navGroups
+    .map((group) => group.filter((item) => can(item.permission)))
+    .filter((group) => group.length > 0)
 
   return (
     <nav
@@ -42,7 +40,7 @@ export function SidebarNav({ variant = "rail", onNavigate }: SidebarNavProps) {
         isRail ? "gap-1.5 py-3" : "gap-1 py-3"
       )}
     >
-      {navGroups.map((group, groupIndex) => (
+      {groups.map((group, groupIndex) => (
         <div
           key={groupIndex}
           className={cn(

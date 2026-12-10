@@ -1,124 +1,197 @@
-import { useParams } from "react-router-dom"
+import { useState } from "react"
+import { useLocation } from "react-router-dom"
 
 import { ActionButton } from "@/components/shared/ActionButton"
 import { FormCard } from "@/components/shared/FormCard"
+import { FormScreen } from "@/components/shared/FormScreen"
+import { QueryView } from "@/components/shared/QueryView"
 import { RuleNote } from "@/components/shared/RuleNote"
-import { Screen } from "@/components/shared/Screen"
+import { useLoad, useRouteId } from "@/lib/data"
 import { SIZING_TYPE_LABELS, toOptions } from "@/lib/enums"
-import { formatDate } from "@/lib/format"
-import { articles } from "@/services/mock/catalogue"
-import { sizes } from "@/services/mock/sizeCharts"
-import { measurements, wearers } from "@/services/mock/wearers"
+import { GARMENT_FIELDS, GARMENT_FIELD_NAMES } from "@/lib/form"
+import { formatAmount, formatDate, formatOrderRef } from "@/lib/format"
+import { articlesApi, dressesApi, ordersApi, sizeChartsApi, wearersApi } from "@/services/resources"
+import type { SizingType } from "@/services/types"
 
 /*
- * Wireframe 4 — add dress, step 2 of 3. Route: /orders/:orderId/dresses/new
+ * Wireframe 4 — step 2 of 3. Route: /orders/:orderId/dresses/new
  *
- * BACKEND, two calls per dress, in this order:
- *
- * 1. dressesApi.create(input)  ->  POST /api/dresses
- *    Body (DressInput):
- *      orderId          number   from the URL (useParams), NOT from the form
- *      wearerId         number   required
- *      dressName        string   1-150 chars
- *      sizingType       "custom" | "standard"
- *      sizeChartSizeId  number   REQUIRED when standard; must be null/absent when custom
- *      articleId        number | null   optional
- *      measurementId    number | null   optional link to the wearer's body measurement
- *      agreedPrice      number   >= 0
- *      requiredDate     "YYYY-MM-DD" | null
- *      designNotes      string | null
- *    Selects return strings: convert ids with Number(), and send "" as null.
- *
- * 2. dressesApi.addGarmentMeasurement(dress.dressId, input)  ->  POST /api/dresses/:id/measurements
- *    Body: { measurements: { chest: 36, ... }, sizeLabel?, sourceChartName?, notes? }
- *    At least one measurement. Only ONE per dress (dress_id is the primary key).
- *
- * WHY STEP 2 MATTERS: the database refuses to confirm an order unless EVERY
- * non-cancelled dress has a garment measurement. The original wireframe had
- * no garment measurement fields, so an order built through this screen could
- * never be confirmed. For standard sizing, prefill these from the chosen
- * size's chart values (sizeChartsApi.get(id).sizes[n].measurements) and send
- * sizeLabel + sourceChartName with them.
- *
- * Option sources once live: wearersApi.list(), articlesApi.list({ active: "true" }),
- * sizeChartsApi.get(chartId).sizes, wearersApi.measurements(wearerId).
+ * Custom sizing: garment measurements are typed here and saved with the dress.
+ * Standard sizing: only the size is chosen. sp_confirm_order copies the chart's
+ * measurements into the dress when the order is confirmed.
  */
 export default function AddDressPage() {
-  const { orderId = "2" } = useParams()
+  // "Save and add another" returns to this route: a new key gives a blank form.
+  return <DressForm key={useLocation().key} />
+}
+
+function DressForm() {
+  const orderId = useRouteId("orderId")!
+  const [sizingType, setSizingType] = useState<SizingType>("custom")
+  const [articleId, setArticleId] = useState("")
+  const [wearerId, setWearerId] = useState("")
+
+  const page = useLoad(["dress-form", orderId], async () => {
+    const [order, wearers, articles, charts] = await Promise.all([
+      ordersApi.get(orderId),
+      wearersApi.list(),
+      articlesApi.list({ active: "true" }),
+      sizeChartsApi.list(),
+    ])
+    const active = charts.filter((chart) => chart.isActive)
+    return {
+      order,
+      wearers,
+      articles,
+      charts: await Promise.all(active.map((chart) => sizeChartsApi.get(chart.sizeChartId))),
+    }
+  })
+  const measurements = useLoad(["wearers", wearerId, "measurements"], async () =>
+    wearerId ? wearersApi.measurements(Number(wearerId)) : [],
+  )
 
   return (
-    <Screen
-      section="Orders"
-      title="Add dress"
-      subtitle="Step 2 of 3 · Garment and sizing"
-      actions={
-        <>
-          <ActionButton label="Save and add another" to={`/orders/${orderId}/dresses/new`} variant="outline" demoSave />
-          <ActionButton label="Continue to review" to={`/orders/${orderId}/review`} demoSave />
-        </>
-      }
-    >
-      <FormCard
-        title="Dress"
-        fields={[
-          { label: "Dress name", name: "dressName", value: "Formal embroidered dress", required: true, maxLength: 150 },
-          {
-            label: "Wearer",
-            name: "wearerId",
-            type: "select",
-            required: true,
-            options: wearers.map((wearer) => ({ value: String(wearer.wearerId), label: wearer.fullName })),
-          },
-          {
-            label: "Article (optional)",
-            name: "articleId",
-            type: "select",
-            options: [
-              { value: "", label: "Bespoke (no article)" },
-              ...articles.map((article) => ({ value: String(article.articleId), label: `${article.articleName} · ${article.sku}` })),
-            ],
-          },
-          { label: "Sizing type", name: "sizingType", type: "select", value: "custom", options: toOptions(SIZING_TYPE_LABELS) },
-          {
-            label: "Standard size",
-            name: "sizeChartSizeId",
-            type: "select",
-            hint: "Required for standard sizing. Leave empty for custom.",
-            options: [
-              { value: "", label: "None (custom sizing)" },
-              ...sizes.map((size) => ({ value: String(size.sizeChartSizeId), label: size.sizeLabel })),
-            ],
-          },
-          {
-            label: "Body measurement record",
-            name: "measurementId",
-            type: "select",
-            hint: "Optional. The wearer's measurement this dress is based on.",
-            options: [
-              { value: "", label: "None" },
-              ...measurements.map((record) => ({ value: String(record.measurementId), label: formatDate(record.measurementDate) })),
-            ],
-          },
-          { label: "Agreed price (Rs.)", name: "agreedPrice", type: "number", value: "60000", required: true, min: 0, step: 0.01 },
-          { label: "Required date", name: "requiredDate", type: "date", value: "2026-12-25" },
-          { label: "Design notes", name: "designNotes", type: "textarea" },
-        ]}
-      />
+    <QueryView query={page}>
+      {({ order, wearers, articles, charts }) => {
+        const article = articles.find((item) => String(item.articleId) === articleId)
+        // An article can only use sizes from its own chart.
+        const usableCharts = article ? charts.filter((chart) => chart.sizeChartId === article.sizeChartId) : charts
 
-      {/* Sent separately to POST /dresses/:id/measurements after the dress is created. */}
-      <FormCard
-        title="Garment measurements"
-        fields={[
-          { label: "Chest", name: "chest", type: "number", value: "36", min: 0.01, max: 9999.99, step: 0.01 },
-          { label: "Waist", name: "waist", type: "number", value: "30", min: 0.01, max: 9999.99, step: 0.01 },
-          { label: "Hip", name: "hip", type: "number", value: "38", min: 0.01, max: 9999.99, step: 0.01 },
-          { label: "Shoulder", name: "shoulder", type: "number", value: "14", min: 0.01, max: 9999.99, step: 0.01 },
-          { label: "Sleeve length", name: "sleeveLength", type: "number", value: "22", min: 0.01, max: 9999.99, step: 0.01 },
-          { label: "Shirt length", name: "shirtLength", type: "number", value: "48", min: 0.01, max: 9999.99, step: 0.01 },
-          { label: "Notes", name: "notes", type: "textarea" },
-        ]}
-      />
-      <RuleNote text="Every dress needs garment measurements before the order can be confirmed. They cannot be changed after confirmation." />
-    </Screen>
+        return (
+          <FormScreen
+            section="Orders"
+            title="Add dress"
+            subtitle={`${formatOrderRef(orderId)} · ${order.customerName} · Step 2 of 3 · ${order.dresses.length} added so far`}
+            actions={
+              order.dresses.length > 0 && (
+                <ActionButton label="Skip to review" to={`/orders/${orderId}/review`} variant="outline" />
+              )
+            }
+            alternateLabel="Save and add another"
+            submitLabel="Save and review"
+            success="Dress added"
+            onSubmit={async (values, button) => {
+              const custom = sizingType === "custom"
+              await dressesApi.create({
+                orderId,
+                wearerId: Number(values.required("wearerId")),
+                articleId: values.number("articleId"),
+                dressName: values.required("dressName"),
+                sizingType,
+                sizeChartSizeId: custom ? null : values.number("sizeChartSizeId"),
+                measurementId: custom ? values.number("measurementId") : null,
+                agreedPrice: Number(values.required("agreedPrice")),
+                requiredDate: values.text("requiredDate"),
+                designNotes: values.text("designNotes"),
+                garmentMeasurements: custom ? values.numbers(GARMENT_FIELD_NAMES) : null,
+                garmentNotes: custom ? values.text("garmentNotes") : null,
+              })
+              return button === "alternate" ? `/orders/${orderId}/dresses/new` : `/orders/${orderId}/review`
+            }}
+          >
+            <FormCard
+              title="Dress"
+              fields={[
+                {
+                  label: "Article (optional)",
+                  name: "articleId",
+                  type: "select",
+                  onChange: setArticleId,
+                  options: [
+                    { value: "", label: "Bespoke (no article)" },
+                    ...articles.map((item) => ({
+                      value: String(item.articleId),
+                      label: `${item.articleName} · ${item.sku}`,
+                    })),
+                  ],
+                },
+                { label: "Dress name", name: "dressName", required: true, maxLength: 150 },
+                {
+                  label: "Wearer",
+                  name: "wearerId",
+                  type: "select",
+                  required: true,
+                  onChange: setWearerId,
+                  options: [
+                    { value: "", label: "Choose a wearer" },
+                    ...wearers.map((wearer) => ({ value: String(wearer.wearerId), label: wearer.fullName })),
+                  ],
+                },
+                {
+                  label: "Agreed price (Rs.)",
+                  name: "agreedPrice",
+                  type: "number",
+                  required: true,
+                  min: 0,
+                  step: 0.01,
+                  hint: article?.basePrice ? `Base price ${formatAmount(article.basePrice)}` : undefined,
+                },
+                { label: "Required date", name: "requiredDate", type: "date", hint: "Leave empty to use the order's date" },
+                {
+                  label: "Sizing type",
+                  name: "sizingType",
+                  type: "select",
+                  value: sizingType,
+                  onChange: (value) => setSizingType(value as SizingType),
+                  options: toOptions(SIZING_TYPE_LABELS),
+                },
+                { label: "Design notes", name: "designNotes", type: "textarea" },
+              ]}
+            />
+
+            {sizingType === "standard" ? (
+              <>
+                <FormCard
+                  key={articleId}
+                  title="Standard size"
+                  fields={[
+                    {
+                      label: "Size",
+                      name: "sizeChartSizeId",
+                      type: "select",
+                      required: true,
+                      options: [
+                        { value: "", label: "Choose a size" },
+                        ...usableCharts.flatMap((chart) =>
+                          chart.sizes.map((size) => ({
+                            value: String(size.sizeChartSizeId),
+                            label: `${size.sizeLabel} · ${chart.chartName}`,
+                          })),
+                        ),
+                      ],
+                    },
+                  ]}
+                />
+                <RuleNote text="The chart's measurements are copied into the dress when the order is confirmed, so later chart changes never affect it." />
+              </>
+            ) : (
+              <>
+                <FormCard
+                  title="Garment measurements"
+                  fields={[
+                    {
+                      label: "Based on body measurement",
+                      name: "measurementId",
+                      type: "select",
+                      hint: wearerId ? "Optional" : "Choose a wearer first",
+                      options: [
+                        { value: "", label: "None" },
+                        ...(measurements.data ?? []).map((record) => ({
+                          value: String(record.measurementId),
+                          label: `${formatDate(record.measurementDate)} · ${record.chest ?? "—"} / ${record.waist ?? "—"} / ${record.hip ?? "—"}`,
+                        })),
+                      ],
+                    },
+                    ...GARMENT_FIELDS.map((field) => ({ ...field, type: "number" as const, min: 0.01, step: 0.01 })),
+                    { label: "Measurement notes", name: "garmentNotes", type: "textarea" },
+                  ]}
+                />
+                <RuleNote text="A custom dress needs at least one garment measurement before its order can be confirmed. They cannot change after confirmation." />
+              </>
+            )}
+          </FormScreen>
+        )
+      }}
+    </QueryView>
   )
 }

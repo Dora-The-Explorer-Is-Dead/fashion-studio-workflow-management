@@ -1,39 +1,40 @@
-import { ActionButton } from "@/components/shared/ActionButton"
+import { QueryView } from "@/components/shared/QueryView"
 import { Screen } from "@/components/shared/Screen"
 import { TableCard } from "@/components/shared/TableCard"
+import { useLoad } from "@/lib/data"
 import { formatDate, formatOrderRef } from "@/lib/format"
-import { dressProgress } from "@/services/mock/production"
+import { productionApi } from "@/services/resources"
 
-/*
- * Wireframe 19 — production board.
- *
- * BACKEND: NO ENDPOINT YET. Expected: GET /api/production/progress returning
- * rows of view v_production_progress (DressProgress in services/types.ts).
- * progressPercentage and productionHealth are computed by the view; display
- * them, don't recompute. Health values: on_track, not_scheduled,
- * stage_delayed, overdue, rework_required, completed, cancelled.
- */
+/* Wireframe 19 — production board: view v_production_progress. */
 export default function ProductionPage() {
+  const page = useLoad(["production"], productionApi.board)
+
   return (
-    <Screen
-      section="Production"
-      title="Production board"
-      subtitle="Track dress workflows and exceptions"
-      actions={<ActionButton label="Schedule stage" />}
-    >
-      <TableCard
-        title="Dress progress"
-        rows={dressProgress}
-        columns={[
-          { key: "dressName", header: "Dress" },
-          { key: "orderId", header: "Order", format: formatOrderRef },
-          { key: "progressPercentage", header: "Progress", format: (value) => `${value}%` },
-          { key: "requiredDate", header: "Due", format: (value) => formatDate(value, { withYear: false }) },
-          { key: "productionHealth", header: "Health", as: "status" },
-        ]}
-        rowLink={(row) => `/production/dresses/${row.dressId}`}
-        searchable
-      />
-    </Screen>
+    <QueryView query={page}>
+      {(dresses) => (
+        <Screen section="Production" title="Production board" subtitle="Open a dress to schedule stages and track work">
+          <TableCard
+            title="Dress progress"
+            rows={dresses}
+            emptyMessage="Dresses appear here once their order is confirmed"
+            columns={[
+              { key: "dressName", header: "Dress" },
+              { key: "orderId", header: "Order", format: formatOrderRef },
+              { key: "customerName", header: "Customer" },
+              {
+                key: "progressPercentage",
+                header: "Progress",
+                format: (value, row) => `${Math.round(value)}% (${row.completedStages} of ${row.totalStages})`,
+              },
+              { key: "requiredDate", header: "Due", format: (value) => formatDate(value) },
+              { key: "productionHealth", header: "Health", as: "status" },
+            ]}
+            rowLink={(row) => `/production/dresses/${row.dressId}`}
+            filters={["productionHealth"]}
+            searchable
+          />
+        </Screen>
+      )}
+    </QueryView>
   )
 }

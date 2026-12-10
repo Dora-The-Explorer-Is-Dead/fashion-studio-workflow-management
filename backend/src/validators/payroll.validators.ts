@@ -7,7 +7,7 @@ export const payrollQuerySchema = z.object({
   status: z.enum(["draft", "approved", "paid", "cancelled"]).optional(),
   from: z.string().date().optional(),
   to: z.string().date().optional(),
-  limit: z.coerce.number().int().min(1).max(200).default(50),
+  limit: z.coerce.number().int().min(1).max(500).default(50),
   offset: z.coerce.number().int().min(0).default(0),
 }).refine((value) => !value.from || !value.to || value.from <= value.to, {
   message: "The start date must not be after the end date",

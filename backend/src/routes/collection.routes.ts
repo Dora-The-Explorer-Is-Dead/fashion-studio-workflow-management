@@ -5,6 +5,7 @@ import {
   postCollection,
   patchCollection,
 } from "../controllers/collection.controller.js";
+import { deleteHandler } from "../controllers/delete.controller.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { authorize } from "../middleware/authorize.js";
 
@@ -26,5 +27,7 @@ router.patch(
   authorize("admin", "manager", "sales"),
   patchCollection,
 );
+
+router.delete("/:id", authorize("admin", "manager", "sales"), deleteHandler("collection"));
 
 export default router;

@@ -58,6 +58,7 @@ export const updateSupplierSchema = z.object({
 
 export const inventoryQuerySchema = z.object({
   materialId: positiveId.optional(),
+  supplierId: positiveId.optional(),
   transactionType: z.enum([
     "opening_stock",
     "purchase",
@@ -71,7 +72,7 @@ export const inventoryQuerySchema = z.object({
   dressId: positiveId.optional(),
   from: z.string().date().optional(),
   to: z.string().date().optional(),
-  limit: z.coerce.number().int().min(1).max(200).default(50),
+  limit: z.coerce.number().int().min(1).max(500).default(50),
   offset: z.coerce.number().int().min(0).default(0),
 }).refine((value) => !value.from || !value.to || value.from <= value.to, {
   message: "The start date must not be after the end date",
@@ -93,7 +94,6 @@ export const createInventoryTransactionSchema = z.object({
   ]),
   quantity: z.coerce.number().positive(),
   unitCost: z.coerce.number().min(0).nullable().optional(),
-  transactionDate: z.string().datetime().optional(),
   referenceNumber: z.string().trim().max(150).nullable().optional(),
   notes: z.string().trim().nullable().optional(),
 }).superRefine((value, ctx) => {

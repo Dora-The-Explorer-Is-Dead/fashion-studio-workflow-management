@@ -1,4 +1,4 @@
-import { getPool } from "../config/database.js";
+import { getPool, writeQuery } from "../config/database.js";
 import { AppError } from "../middleware/error-handler.js";
 
 import type {
@@ -13,6 +13,7 @@ interface CustomerRow {
   phone: string;
   email: string | null;
   address: string | null;
+  order_count?: number;
 }
 
 function formatCustomer(row: CustomerRow) {
@@ -22,6 +23,7 @@ function formatCustomer(row: CustomerRow) {
     phone: row.phone,
     email: row.email,
     address: row.address,
+    orderCount: row.order_count ?? 0,
   };
 }
 
@@ -29,7 +31,10 @@ export async function listCustomers(query: CustomerQuery) {
   const search = query.q?.trim();
 
   const result = await getPool().query<CustomerRow>(
-    `SELECT customer_id, full_name, phone, email, address
+    `SELECT
+       customer_id, full_name, phone, email, address,
+       (SELECT COUNT(*) FROM customer_order o
+        WHERE o.customer_id = customer.customer_id) AS order_count
      FROM customer
      WHERE (
        $1::text IS NULL
@@ -63,7 +68,7 @@ export async function getCustomerById(customerId: number) {
 }
 
 export async function createCustomer(input: CreateCustomerInput) {
-  const result = await getPool().query<CustomerRow>(
+  const result = await writeQuery<CustomerRow>(
     `INSERT INTO customer (
        full_name,
        phone,
@@ -107,7 +112,7 @@ export async function updateCustomer(
 
   values.push(customerId);
 
-  const result = await getPool().query<CustomerRow>(
+  const result = await writeQuery<CustomerRow>(
     `UPDATE customer
      SET ${assignments.join(", ")}
      WHERE customer_id = $${values.length}

@@ -29,7 +29,11 @@ router.patch(
   patchEmployee,
 );
 
-router.get("/:id/compensation", getEmployeeCompensation);
+router.get(
+  "/:id/compensation",
+  authorize("admin", "manager", "accounts"),
+  getEmployeeCompensation,
+);
 
 router.post(
   "/:id/compensation",

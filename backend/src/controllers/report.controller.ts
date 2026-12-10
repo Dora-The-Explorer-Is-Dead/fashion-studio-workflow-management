@@ -6,7 +6,7 @@ const querySchema = z.object({
   id: z.coerce.number().int().positive().optional(),
   from: z.string().date().optional(),
   to: z.string().date().optional(),
-  limit: z.coerce.number().int().min(1).max(200).default(100),
+  limit: z.coerce.number().int().min(1).max(500).default(100),
   offset: z.coerce.number().int().min(0).default(0),
 }).refine((v) => !v.from || !v.to || v.from <= v.to, {
   message: "The start date must not be after the end date",
@@ -28,14 +28,7 @@ export async function financialOverview(_req: Request, res: Response, next: Next
   }
 }
 
-function reportHandler(view:
-  | "v_order_payment_summary"
-  | "v_production_progress"
-  | "v_employee_work_summary"
-  | "v_dress_material_cost"
-  | "v_dress_labour_cost"
-  | "v_delivery_summary"
-) {
+function reportHandler(view: service.ReportView) {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
       const filters = querySchema.parse(req.query);
@@ -52,3 +45,6 @@ export const employeeWork = reportHandler("v_employee_work_summary");
 export const dressMaterialCosts = reportHandler("v_dress_material_cost");
 export const dressLabourCosts = reportHandler("v_dress_labour_cost");
 export const deliveryReport = reportHandler("v_delivery_summary");
+export const payrollReport = reportHandler("v_payroll_summary");
+export const attendanceReport = reportHandler("v_employee_attendance_summary");
+export const inventoryReport = reportHandler("v_inventory_stock");

@@ -1,39 +1,37 @@
 import { ActionButton } from "@/components/shared/ActionButton"
+import { QueryView } from "@/components/shared/QueryView"
 import { Screen } from "@/components/shared/Screen"
 import { TableCard } from "@/components/shared/TableCard"
+import { useLoad } from "@/lib/data"
 import { formatDate } from "@/lib/format"
-import { collections } from "@/services/mock/catalogue"
+import { collectionsApi } from "@/services/resources"
 
-/*
- * Wireframe 14 — collections.
- *
- * BACKEND: collectionsApi.list({ q })  ->  GET /api/collections?q=   (NOT wrapped)
- *
- * GAPS:
- *   - "Articles" uses articleCount, an extra mock field; the API has no count.
- *   - "New collection" has no screen. The backend supports
- *     collectionsApi.create({ collectionName, launchDate?, description? }).
- *     collectionName is UNIQUE; a duplicate currently returns a bare 500.
- */
+/* Wireframe 14 — collections. */
 export default function CataloguePage() {
+  const page = useLoad(["collections"], collectionsApi.list)
+
   return (
-    <Screen
-      section="Catalogue"
-      title="Collections"
-      subtitle="Manage seasonal collections"
-      actions={<ActionButton label="New collection" />}
-    >
-      <TableCard
-        title="Collections"
-        rows={collections}
-        columns={[
-          { key: "collectionName", header: "Collection" },
-          { key: "launchDate", header: "Launch date", format: (value) => formatDate(value) },
-          { key: "articleCount", header: "Articles" },
-        ]}
-        rowLink={(row) => `/catalogue/collections/${row.collectionId}`}
-        searchable
-      />
-    </Screen>
+    <QueryView query={page}>
+      {(collections) => (
+        <Screen
+          section="Catalogue"
+          title="Collections"
+          subtitle="Manage seasonal collections"
+          actions={<ActionButton label="New collection" to="/catalogue/collections/new" />}
+        >
+          <TableCard
+            title="Collections"
+            rows={collections}
+            columns={[
+              { key: "collectionName", header: "Collection" },
+              { key: "launchDate", header: "Launch date", format: (value) => formatDate(value) },
+              { key: "articleCount", header: "Articles" },
+            ]}
+            rowLink={(row) => `/catalogue/collections/${row.collectionId}`}
+            searchable
+          />
+        </Screen>
+      )}
+    </QueryView>
   )
 }

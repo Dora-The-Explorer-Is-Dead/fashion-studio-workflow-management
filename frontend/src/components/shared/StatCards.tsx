@@ -1,10 +1,6 @@
 import { Card, CardContent } from "@/components/ui/card"
 
-/**
- * Headline figures. Values are strings, so format numbers first. Money that
- * the API does not return (order totals, balances) comes from
- * summariseOrder() in lib/format; dashboard figures map to view v_studio_dashboard.
- */
+/** Headline figures. Values are strings, so format numbers first. */
 export function StatCards({ items }: { items: { label: string; value: string }[] }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">

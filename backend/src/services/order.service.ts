@@ -1,9 +1,8 @@
-import { getPool } from "../config/database.js";
+import { getPool, writeQuery } from "../config/database.js";
 import { AppError } from "../middleware/error-handler.js";
 import type {
   CreateOrderInput,
   OrderQuery,
-  UpdateOrderStatusInput,
 } from "../validators/order.validators.js";
 
 interface OrderRow {
@@ -15,6 +14,12 @@ interface OrderRow {
   required_date: string | null;
   notes: string | null;
   created_at: Date;
+  dress_total?: number;
+  delivery_total?: number;
+  order_total?: number;
+  total_paid?: number;
+  outstanding_balance?: number;
+  payment_status?: string;
 }
 
 function formatOrder(row: OrderRow) {
@@ -27,6 +32,13 @@ function formatOrder(row: OrderRow) {
     requiredDate: row.required_date,
     notes: row.notes,
     createdAt: row.created_at,
+    // Money is calculated by v_order_payment_summary, never here.
+    dressTotal: row.dress_total ?? 0,
+    deliveryTotal: row.delivery_total ?? 0,
+    orderTotal: row.order_total ?? 0,
+    totalPaid: row.total_paid ?? 0,
+    outstandingBalance: row.outstanding_balance ?? 0,
+    paymentStatus: row.payment_status ?? "no_amount_due",
   };
 }
 
@@ -39,9 +51,16 @@ const orderSelect = `
     o.order_status,
     o.required_date,
     o.notes,
-    o.created_at
+    o.created_at,
+    ps.dress_total,
+    ps.delivery_total,
+    ps.order_total,
+    ps.total_paid,
+    ps.outstanding_balance,
+    ps.payment_status
   FROM customer_order o
   JOIN customer c ON c.customer_id = o.customer_id
+  JOIN v_order_payment_summary ps ON ps.order_id = o.order_id
 `;
 
 export async function listOrders(query: OrderQuery) {
@@ -88,9 +107,14 @@ export async function getOrderById(id: number) {
          d.agreed_price,
          d.required_date,
          d.design_notes,
-         d.dress_status
+         d.dress_status,
+         scs.size_label,
+         dm.dress_id IS NOT NULL AS has_garment_measurement
        FROM dress d
        JOIN wearer w ON w.wearer_id = d.wearer_id
+       LEFT JOIN size_chart_size scs
+         ON scs.size_chart_size_id = d.size_chart_size_id
+       LEFT JOIN dress_measurement dm ON dm.dress_id = d.dress_id
        WHERE d.order_id = $1
        ORDER BY d.dress_id`,
       [id],
@@ -125,6 +149,8 @@ export async function getOrderById(id: number) {
       requiredDate: row.required_date,
       designNotes: row.design_notes,
       dressStatus: row.dress_status,
+      sizeLabel: row.size_label,
+      hasGarmentMeasurement: row.has_garment_measurement,
     })),
     payments: payments.rows.map((row) => ({
       paymentId: row.payment_id,
@@ -138,7 +164,7 @@ export async function getOrderById(id: number) {
 }
 
 export async function createOrder(input: CreateOrderInput) {
-  const result = await getPool().query<OrderRow>(
+  const result = await writeQuery<OrderRow>(
     `WITH inserted AS (
        INSERT INTO customer_order (customer_id, required_date, notes)
        VALUES ($1, $2, $3)
@@ -169,30 +195,15 @@ export async function createOrder(input: CreateOrderInput) {
   return formatOrder(result.rows[0]);
 }
 
-export async function updateOrderStatus(
-  id: number,
-  input: UpdateOrderStatusInput,
-) {
-  const result = await getPool().query<OrderRow>(
-    `UPDATE customer_order
-     SET order_status = $1
-     WHERE order_id = $2
-     RETURNING
-       order_id,
-       customer_id,
-       (SELECT full_name FROM customer
-        WHERE customer_id = customer_order.customer_id) AS customer_name,
-       order_date,
-       order_status,
-       required_date,
-       notes,
-       created_at`,
-    [input.orderStatus, id],
-  );
-
-  if (!result.rows[0]) {
-    throw new AppError(404, "Order not found.");
-  }
-
-  return formatOrder(result.rows[0]);
+/** Snapshots standard sizes and validates every dress inside the database. */
+export async function confirmOrder(id: number) {
+  await writeQuery("CALL sp_confirm_order($1)", [id]);
+  return getOrderById(id);
 }
+
+/** Cancels the order with its dresses, stages, assignments and deliveries. */
+export async function cancelOrder(id: number, reason: string) {
+  await writeQuery("CALL sp_cancel_order($1, $2)", [id, reason]);
+  return getOrderById(id);
+}
+

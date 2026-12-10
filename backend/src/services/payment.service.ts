@@ -1,4 +1,4 @@
-import { getPool } from "../config/database.js";
+import { getPool, writeQuery } from "../config/database.js";
 import type {
   CreatePaymentInput,
   PaymentQuery,
@@ -47,7 +47,7 @@ export async function listPayments(query: PaymentQuery) {
 }
 
 export async function createPayment(input: CreatePaymentInput) {
-  const result = await getPool().query<PaymentRow>(
+  const result = await writeQuery<PaymentRow>(
     `INSERT INTO payment (
        order_id,
        amount,

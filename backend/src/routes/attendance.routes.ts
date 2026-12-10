@@ -1,7 +1,9 @@
 import { Router } from "express";
 import {
   getAttendance,
+  getAttendanceRecord,
   getAttendanceSummary,
+  patchAttendance,
   patchAttendanceCheckOut,
   postAttendance,
 } from "../controllers/attendance.controller.js";
@@ -25,6 +27,14 @@ router.patch(
   "/:id/check-out",
   authorize("admin", "manager", "production"),
   patchAttendanceCheckOut,
+);
+
+router.get("/:id", getAttendanceRecord);
+
+router.patch(
+  "/:id",
+  authorize("admin", "manager", "production"),
+  patchAttendance,
 );
 
 export default router;

@@ -3,7 +3,7 @@ import {
   createOrderSchema,
   idParamSchema,
   orderQuerySchema,
-  updateOrderStatusSchema,
+  cancelOrderSchema,
 } from "../validators/order.validators.js";
 import * as service from "../services/order.service.js";
 
@@ -37,15 +37,21 @@ export const postOrder: RequestHandler = async (req, res, next) => {
   }
 };
 
-export const patchOrderStatus: RequestHandler = async (
-  req,
-  res,
-  next,
-) => {
+export const postConfirmOrder: RequestHandler = async (req, res, next) => {
   try {
     const { id } = idParamSchema.parse(req.params);
-    const input = updateOrderStatusSchema.parse(req.body);
-    const data = await service.updateOrderStatus(id, input);
+    const data = await service.confirmOrder(id);
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const postCancelOrder: RequestHandler = async (req, res, next) => {
+  try {
+    const { id } = idParamSchema.parse(req.params);
+    const { reason } = cancelOrderSchema.parse(req.body);
+    const data = await service.cancelOrder(id, reason);
     res.json({ success: true, data });
   } catch (error) {
     next(error);

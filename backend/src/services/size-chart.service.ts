@@ -1,4 +1,4 @@
-import { getPool } from "../config/database.js";
+import { getPool, writeQuery } from "../config/database.js";
 import { AppError } from "../middleware/error-handler.js";
 import type {
   CreateChartSizeInput,
@@ -12,6 +12,7 @@ interface SizeChartRow {
   is_standard: boolean;
   is_active: boolean;
   created_at: Date;
+  size_count?: number;
 }
 
 interface ChartSizeRow {
@@ -28,6 +29,7 @@ function formatChart(row: SizeChartRow) {
     isStandard: row.is_standard,
     isActive: row.is_active,
     createdAt: row.created_at,
+    sizeCount: row.size_count ?? 0,
   };
 }
 
@@ -42,7 +44,10 @@ function formatChartSize(row: ChartSizeRow) {
 
 export async function listSizeCharts(query: SizeChartQuery) {
   const result = await getPool().query<SizeChartRow>(
-    `SELECT size_chart_id, chart_name, is_standard, is_active, created_at
+    `SELECT
+       size_chart_id, chart_name, is_standard, is_active, created_at,
+       (SELECT COUNT(*) FROM size_chart_size s
+        WHERE s.size_chart_id = size_chart.size_chart_id) AS size_count
      FROM size_chart
      WHERE
        ($1::text IS NULL OR chart_name ILIKE '%' || $1 || '%')
@@ -87,7 +92,7 @@ export async function getSizeChartById(id: number) {
 }
 
 export async function createSizeChart(input: CreateSizeChartInput) {
-  const result = await getPool().query<SizeChartRow>(
+  const result = await writeQuery<SizeChartRow>(
     `INSERT INTO size_chart (chart_name, is_standard)
      VALUES ($1, $2)
      RETURNING size_chart_id, chart_name, is_standard, is_active, created_at`,
@@ -98,7 +103,7 @@ export async function createSizeChart(input: CreateSizeChartInput) {
 }
 
 export async function setSizeChartActive(id: number, isActive: boolean) {
-  const result = await getPool().query<SizeChartRow>(
+  const result = await writeQuery<SizeChartRow>(
     `UPDATE size_chart
      SET is_active = $1
      WHERE size_chart_id = $2
@@ -132,7 +137,7 @@ export async function addSizeToChart(
     throw new AppError(409, "Cannot add sizes to an inactive chart.");
   }
 
-  const result = await getPool().query<ChartSizeRow>(
+  const result = await writeQuery<ChartSizeRow>(
     `INSERT INTO size_chart_size (
        size_chart_id,
        size_label,
@@ -142,6 +147,26 @@ export async function addSizeToChart(
      RETURNING size_chart_size_id, size_chart_id, size_label, measurements`,
     [chartId, input.sizeLabel, JSON.stringify(input.measurements)],
   );
+
+  return formatChartSize(result.rows[0]);
+}
+
+export async function updateChartSize(
+  chartId: number,
+  sizeId: number,
+  input: CreateChartSizeInput,
+) {
+  const result = await writeQuery<ChartSizeRow>(
+    `UPDATE size_chart_size
+     SET size_label = $3, measurements = $4::jsonb
+     WHERE size_chart_id = $1 AND size_chart_size_id = $2
+     RETURNING size_chart_size_id, size_chart_id, size_label, measurements`,
+    [chartId, sizeId, input.sizeLabel, JSON.stringify(input.measurements)],
+  );
+
+  if (!result.rows[0]) {
+    throw new AppError(404, "Size not found on this chart.");
+  }
 
   return formatChartSize(result.rows[0]);
 }

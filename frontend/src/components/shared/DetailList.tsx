@@ -12,7 +12,7 @@ export function DetailList({ items }: { items: { label: string; value: string }[
           {items.map((item) => (
             <div key={item.label}>
               <dt className="text-[11px] tracking-[0.16em] text-muted-foreground uppercase">{item.label}</dt>
-              <dd className="mt-1">{item.value}</dd>
+              <dd className="mt-1 whitespace-pre-line">{item.value}</dd>
             </div>
           ))}
         </dl>

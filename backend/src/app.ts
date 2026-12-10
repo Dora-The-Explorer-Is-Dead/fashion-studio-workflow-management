@@ -21,6 +21,7 @@ import payrollRoutes from "./routes/payroll.routes.js";
 import deliveryRoutes from "./routes/delivery.routes.js";
 import reportRoutes from "./routes/report.routes.js";
 
+import userRoutes from "./routes/user.routes.js";
 import { notFoundHandler } from "./middleware/not-found.js";
 import { errorHandler } from "./middleware/error-handler.js";
 
@@ -46,7 +47,8 @@ app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 100,
+  // One screen makes several requests; 100 ran out within minutes of real use.
+  limit: Number(process.env.API_RATE_LIMIT) || 3000,
   standardHeaders: "draft-8",
   legacyHeaders: false,
 });
@@ -70,6 +72,7 @@ app.use("/api/inventory", inventoryRoutes);
 app.use("/api/payroll", payrollRoutes);
 app.use("/api/deliveries", deliveryRoutes);
 app.use("/api/reports", reportRoutes);
+app.use("/api/admin", userRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

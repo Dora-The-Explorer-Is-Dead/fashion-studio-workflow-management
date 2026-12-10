@@ -1,4 +1,5 @@
 import { getPool } from "../config/database.js";
+import { camelRow, camelRows } from "../utils/rows.js";
 
 const pool = () => getPool();
 
@@ -9,16 +10,37 @@ const reportViews = [
   "v_dress_material_cost",
   "v_dress_labour_cost",
   "v_delivery_summary",
+  "v_payroll_summary",
+  "v_employee_attendance_summary",
+  "v_inventory_stock",
 ] as const;
 
-type ReportView = typeof reportViews[number];
+export type ReportView = typeof reportViews[number];
+
+const REPORT_COLUMNS: Record<
+  ReportView,
+  { idColumn: string; dateColumn?: string }
+> = {
+  v_order_payment_summary: { idColumn: "order_id", dateColumn: "order_date" },
+  v_production_progress: { idColumn: "dress_id" },
+  v_employee_work_summary: { idColumn: "employee_id" },
+  v_dress_material_cost: { idColumn: "dress_id" },
+  v_dress_labour_cost: { idColumn: "dress_id" },
+  v_delivery_summary: { idColumn: "delivery_id", dateColumn: "scheduled_date" },
+  v_payroll_summary: { idColumn: "payroll_id", dateColumn: "period_start" },
+  v_employee_attendance_summary: {
+    idColumn: "attendance_id",
+    dateColumn: "attendance_date",
+  },
+  v_inventory_stock: { idColumn: "material_id" },
+};
 
 export async function getStudioDashboard() {
   const result = await pool().query(
     `SELECT * FROM v_studio_dashboard`,
   );
 
-  return result.rows[0] ?? {};
+  return camelRow(result.rows[0] ?? {});
 }
 
 export async function getReport(
@@ -32,21 +54,7 @@ export async function getReport(
   },
 ) {
   // The view name is selected only from this fixed allowlist.
-  const dateColumn = view === "v_order_payment_summary"
-    ? "order_date"
-    : view === "v_delivery_summary"
-      ? "scheduled_date"
-      : null;
-
-  const idColumn = view === "v_order_payment_summary"
-    ? "order_id"
-    : view === "v_production_progress" ||
-        view === "v_dress_material_cost" ||
-        view === "v_dress_labour_cost"
-      ? "dress_id"
-      : view === "v_employee_work_summary"
-        ? "employee_id"
-        : "delivery_id";
+  const { idColumn, dateColumn } = REPORT_COLUMNS[view];
 
   const conditions: string[] = [];
   const values: unknown[] = [];
@@ -63,7 +71,7 @@ export async function getReport(
 
   if (dateColumn && filters.to) {
     values.push(filters.to);
-    conditions.push(`${dateColumn} <= $${values.length}::date`);
+    conditions.push(`${dateColumn} < $${values.length}::date + 1`);
   }
 
   values.push(filters.limit);
@@ -83,7 +91,7 @@ export async function getReport(
     values,
   );
 
-  return result.rows;
+  return camelRows(result.rows);
 }
 
 export async function getFinancialOverview() {
@@ -110,5 +118,5 @@ export async function getFinancialOverview() {
         FROM v_payroll_summary) AS payroll_outstanding`,
   );
 
-  return result.rows[0];
+  return camelRow(result.rows[0]);
 }

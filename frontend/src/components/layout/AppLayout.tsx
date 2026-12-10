@@ -1,5 +1,6 @@
 import { useState } from "react"
-import { Link, Outlet } from "react-router-dom"
+import { useQueryClient } from "@tanstack/react-query"
+import { Link, Navigate, Outlet } from "react-router-dom"
 import { ChevronDown, LogOut, Menu } from "lucide-react"
 
 import { SidebarNav } from "@/components/layout/SidebarNav"
@@ -14,21 +15,36 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { USER_ROLE_LABELS } from "@/lib/enums"
+import { useSession } from "@/lib/session"
+import { clearToken, getToken } from "@/services/api"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 
 /**
- * App shell for every signed-in screen.
- *
- * BACKEND:
- *   - "Staff account" should show the signed-in user's name: authApi.me()
- *     -> GET /api/auth/me returns { userId, fullName, email, role }.
- *   - "Sign out" should call clearToken() from services/api.ts before going to
- *     /login. The backend has no logout endpoint: JWTs are stateless and simply
- *     expire after 8 hours, so clearing the token IS signing out.
- *   - Route protection belongs here: if getToken() is null, <Navigate to="/login" />.
+ * App shell for every signed-in screen. Without a token it opens the login
+ * page. Tokens are stateless and last 8 hours, so signing out means
+ * forgetting the token and everything loaded with it.
  */
 export function AppLayout() {
   const [menuOpen, setMenuOpen] = useState(false)
+  const { data: user, error, refetch } = useSession()
+  const queryClient = useQueryClient()
+
+  if (!getToken()) return <Navigate to="/login" replace />
+
+  if (!user) {
+    return (
+      <div className="flex min-h-svh flex-col items-center justify-center gap-4 p-6 text-center">
+        <p role={error ? "alert" : "status"}>{error ? error.message : "Opening the studio…"}</p>
+        {error && <Button onClick={() => void refetch()}>Try again</Button>}
+      </div>
+    )
+  }
+
+  const signOut = () => {
+    clearToken()
+    queryClient.clear()
+  }
 
   return (
     <div className="flex h-svh flex-col">
@@ -51,7 +67,7 @@ export function AppLayout() {
             </Button>
 
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <Link to="/dashboard" className="pointer-events-auto">
+              <Link to="/" className="pointer-events-auto">
                 <Logo wordmarkClassName="hidden lg:block" />
               </Link>
             </div>
@@ -59,18 +75,18 @@ export function AppLayout() {
             {/* Account menu sits hard right; sign out lives inside it. */}
             <DropdownMenu>
               <DropdownMenuTrigger className="hover:bg-accent focus-visible:ring-ring/50 relative z-10 ml-auto flex items-center gap-1.5 rounded-sm px-2 py-1.5 text-xs tracking-[0.14em] uppercase transition-colors focus-visible:ring-2 focus-visible:outline-none">
-                Staff account
+                {user.fullName}
                 <ChevronDown className="size-3.5" strokeWidth={1.5} />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-auto min-w-48">
                 {/* GroupLabel throws outside a Group, so the group is required. */}
                 <DropdownMenuGroup>
                   <DropdownMenuLabel className="text-muted-foreground text-[10px] tracking-[0.18em] uppercase">
-                    Signed in as staff
+                    {USER_ROLE_LABELS[user.role]}
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
-                    render={<Link to="/login" />}
+                    render={<Link to="/login" onClick={signOut} />}
                     className="gap-2 px-2 py-1.5 text-xs tracking-[0.14em] uppercase"
                   >
                     <LogOut className="size-4" strokeWidth={1.5} />

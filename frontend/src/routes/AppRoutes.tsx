@@ -8,7 +8,6 @@ import { Navigate, Route, Routes } from "react-router-dom"
 
 import { AppLayout } from "@/components/layout/AppLayout"
 import NotFoundPage from "@/pages/NotFoundPage"
-import ScreensPage from "@/pages/ScreensPage"
 import DashboardPage from "@/pages/dashboard/DashboardPage"
 import OrdersPage from "@/pages/orders/OrdersPage"
 import CreateOrderPage from "@/pages/orders/CreateOrderPage"
@@ -19,15 +18,19 @@ import RecordPaymentPage from "@/pages/orders/RecordPaymentPage"
 import CustomersPage from "@/pages/customers/CustomersPage"
 import CustomerProfilePage from "@/pages/customers/CustomerProfilePage"
 import CustomerEditorPage from "@/pages/customers/CustomerEditorPage"
+import WearerEditorPage from "@/pages/wearers/WearerEditorPage"
 import WearersPage from "@/pages/wearers/WearersPage"
 import WearerProfilePage from "@/pages/wearers/WearerProfilePage"
 import NewMeasurementPage from "@/pages/wearers/NewMeasurementPage"
+import CollectionEditorPage from "@/pages/catalogue/CollectionEditorPage"
 import CataloguePage from "@/pages/catalogue/CataloguePage"
 import CollectionDetailsPage from "@/pages/catalogue/CollectionDetailsPage"
 import ArticleEditorPage from "@/pages/catalogue/ArticleEditorPage"
+import NewChartPage from "@/pages/size-charts/NewChartPage"
 import SizeChartsPage from "@/pages/size-charts/SizeChartsPage"
 import ChartEditorPage from "@/pages/size-charts/ChartEditorPage"
 import ProductionPage from "@/pages/production/ProductionPage"
+import ScheduleStagesPage from "@/pages/production/ScheduleStagesPage"
 import DressWorkflowPage from "@/pages/production/DressWorkflowPage"
 import StageDetailsPage from "@/pages/production/StageDetailsPage"
 import AssignEmployeePage from "@/pages/production/AssignEmployeePage"
@@ -52,20 +55,28 @@ import DeliveriesPage from "@/pages/deliveries/DeliveriesPage"
 import CreateDeliveryPage from "@/pages/deliveries/CreateDeliveryPage"
 import DeliveryDetailsPage from "@/pages/deliveries/DeliveryDetailsPage"
 import DispatchPage from "@/pages/deliveries/DispatchPage"
+import ReportPage from "@/pages/reports/ReportPage"
 import ReportsPage from "@/pages/reports/ReportsPage"
 import AdministrationPage from "@/pages/administration/AdministrationPage"
 import UserEditorPage from "@/pages/administration/UserEditorPage"
 import AuditLogPage from "@/pages/administration/AuditLogPage"
 import LoginPage from "@/pages/auth/LoginPage"
-import OrderStatesPage from "@/pages/orders/OrderStatesPage"
+import { roleCan, useSession } from "@/lib/session"
+import { navItems } from "@/routes/navigation"
+
+/** Production staff start at the board; others at the first section they can use. */
+function HomeRedirect() {
+  const role = useSession().data?.role
+  const home = navItems.find((item) => roleCan(role, item.permission))
+  return <Navigate to={role === "production" ? "/production" : (home?.path ?? "/orders")} replace />
+}
 
 export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route element={<AppLayout />}>
-        <Route index element={<Navigate to="/dashboard" replace />} />
-        <Route path="screens" element={<ScreensPage />} />
+        <Route index element={<HomeRedirect />} />
         <Route path="dashboard" element={<DashboardPage />} />
         <Route path="orders" element={<OrdersPage />} />
         <Route path="orders/new" element={<CreateOrderPage />} />
@@ -84,17 +95,22 @@ export function AppRoutes() {
         <Route path="customers/new" element={<CustomerEditorPage />} />
         <Route path="customers/:customerId/edit" element={<CustomerEditorPage />} />
         <Route path="wearers" element={<WearersPage />} />
+        <Route path="wearers/new" element={<WearerEditorPage />} />
+        <Route path="wearers/:wearerId/edit" element={<WearerEditorPage />} />
         <Route path="wearers/:wearerId" element={<WearerProfilePage />} />
         <Route path="wearers/:wearerId/measurements/new" element={<NewMeasurementPage />} />
         <Route path="catalogue" element={<CataloguePage />} />
+        <Route path="catalogue/collections/new" element={<CollectionEditorPage />} />
+        <Route path="catalogue/collections/:collectionId/edit" element={<CollectionEditorPage />} />
         <Route path="catalogue/collections/:collectionId" element={<CollectionDetailsPage />} />
         <Route path="catalogue/articles/new" element={<ArticleEditorPage />} />
         {/* The API looks articles up by integer id; it has no lookup by SKU. */}
         <Route path="catalogue/articles/:articleId" element={<ArticleEditorPage />} />
         <Route path="size-charts" element={<SizeChartsPage />} />
-        <Route path="size-charts/new" element={<ChartEditorPage />} />
+        <Route path="size-charts/new" element={<NewChartPage />} />
         <Route path="size-charts/:chartId" element={<ChartEditorPage />} />
         <Route path="production" element={<ProductionPage />} />
+        <Route path="production/dresses/:dressId/schedule" element={<ScheduleStagesPage />} />
         <Route path="production/dresses/:dressId" element={<DressWorkflowPage />} />
         {/*
           dressStageId = one stage of one dress (dress_production_stage), NOT the
@@ -102,7 +118,7 @@ export function AppRoutes() {
         */}
         <Route path="production/stages/:dressStageId" element={<StageDetailsPage />} />
         <Route path="production/stages/:dressStageId/assign" element={<AssignEmployeePage />} />
-        <Route path="production/sessions/:sessionId" element={<WorkSessionPage />} />
+        <Route path="production/assignments/:assignmentId" element={<WorkSessionPage />} />
         <Route path="production/stages/:dressStageId/rework" element={<ReworkPage />} />
         <Route path="employees" element={<EmployeesPage />} />
         <Route path="employees/:employeeId" element={<EmployeeProfilePage />} />
@@ -111,6 +127,7 @@ export function AppRoutes() {
         <Route path="employees/:employeeId/compensation" element={<CompensationPage />} />
         <Route path="attendance" element={<AttendancePage />} />
         <Route path="attendance/record" element={<AttendanceEditorPage />} />
+        <Route path="attendance/:attendanceId" element={<AttendanceEditorPage />} />
         <Route path="inventory" element={<InventoryPage />} />
         {/* materialId, not the material code: ids are what an endpoint will take. */}
         <Route path="inventory/materials/:materialId" element={<MaterialDetailsPage />} />
@@ -128,11 +145,11 @@ export function AppRoutes() {
         <Route path="deliveries/:deliveryId" element={<DeliveryDetailsPage />} />
         <Route path="deliveries/:deliveryId/dispatch" element={<DispatchPage />} />
         <Route path="reports" element={<ReportsPage />} />
+        <Route path="reports/:report" element={<ReportPage />} />
         <Route path="administration" element={<AdministrationPage />} />
         <Route path="administration/users/new" element={<UserEditorPage />} />
         <Route path="administration/users/:userId" element={<UserEditorPage />} />
         <Route path="administration/audit-log" element={<AuditLogPage />} />
-        <Route path="orders/states" element={<OrderStatesPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

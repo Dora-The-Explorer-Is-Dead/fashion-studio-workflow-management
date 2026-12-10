@@ -9,7 +9,7 @@ export const deliveryQuerySchema = z.object({
   health: z.string().trim().optional(),
   from: z.string().date().optional(),
   to: z.string().date().optional(),
-  limit: z.coerce.number().int().min(1).max(200).default(50),
+  limit: z.coerce.number().int().min(1).max(500).default(50),
   offset: z.coerce.number().int().min(0).default(0),
 }).refine((v) => !v.from || !v.to || v.from <= v.to, {
   message: "The start date must not be after the end date",
@@ -70,13 +70,18 @@ export const updateDeliverySchema = z.object({
 
 export const deliveryStatusSchema = z.object({
   status: z.enum(["ready", "dispatched", "delivered", "failed", "cancelled"]),
-  dispatchedAt: z.string().datetime().optional(),
-  deliveredAt: z.string().datetime().optional(),
   courierName: z.string().trim().max(100).nullable().optional(),
   trackingNumber: z.string().trim().max(150).nullable().optional(),
+  deliveryAddress: z.string().trim().nullable().optional(),
+  courierCost: z.coerce.number().min(0).nullable().optional(),
   notes: z.string().trim().nullable().optional(),
 });
 
 export const deliveryIdParamSchema = z.object({
   id: positiveId,
+});
+
+export const deliveryItemParamSchema = z.object({
+  id: positiveId,
+  dressId: positiveId,
 });

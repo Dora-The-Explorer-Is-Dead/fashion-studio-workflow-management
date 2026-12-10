@@ -1,244 +1,203 @@
 /**
- * One typed function per backend endpoint that exists today
- * (fashion-studio-workflow-management, feature/backend-api).
- *
- * HOW TO WIRE A SCREEN
- *   Each page imports sample data from services/mock/*. The mocks already have
- *   exactly the shape these functions return, so integrating a page means
- *   swapping the import for a query and nothing else. With React Query, which
- *   is already installed and provided in App.tsx:
- *
- *     const { data: customers = [], isLoading, error } = useQuery({
- *       queryKey: ["customers", search],
- *       queryFn: () => customersApi.list({ q: search }),
- *     })
- *
- *   and for writes:
- *
- *     const queryClient = useQueryClient()
- *     const save = useMutation({
- *       mutationFn: customersApi.create,
- *       onSuccess: () => queryClient.invalidateQueries({ queryKey: ["customers"] }),
- *     })
- *
- *   Every function throws ApiError (services/api.ts) on failure, carrying a
- *   readable message and, for 400s, fieldErrors keyed by the API field name
- *   (the same `name` each FormCard field declares).
- *
- * WHAT IS NOT HERE: employees, attendance, payroll, production, inventory,
- * suppliers, deliveries, users and the audit log have tables in schema.sql but
- * no Express routes yet. Their screens stay on mock data until those exist;
- * services/types.ts describes the shapes those endpoints should return.
- *
- * These were written against the backend source, not a running server:
- * exercise each one once against a live API before relying on it.
+ * One typed function per backend endpoint. Every function throws ApiError
+ * (services/api.ts) with a readable message, often straight from a trigger.
  */
 import { api, setToken, unwrap } from "@/services/api"
 import type {
-  Article,
-  ArticleInput,
-  ArticleQuery,
-  AuthUser,
-  Collection,
-  CollectionInput,
-  Customer,
-  CustomerInput,
-  CustomerQuery,
-  Dress,
-  DressDetail,
-  DressInput,
-  DressQuery,
-  GarmentMeasurement,
-  GarmentMeasurementInput,
-  LoginInput,
-  LoginResult,
-  Measurement,
-  MeasurementInput,
-  Order,
-  OrderDetail,
-  OrderInput,
-  OrderQuery,
-  OrderStatusUpdate,
-  PageQuery,
-  Payment,
-  PaymentInput,
-  PaymentQuery,
-  SizeChart,
-  SizeChartDetail,
-  SizeChartInput,
-  SizeChartSize,
-  SizeChartSizeInput,
-  SizeChartUpdate,
-  Wearer,
-  WearerInput,
+  ApiSuccess, AppUser, AppUserInput, Article, ArticleInput, ArticleQuery, AssignmentDetail, AssignmentInput,
+  AttendanceInput, AttendanceRecord, AttendanceUpdate, AuditRecord, AuthUser, Collection,
+  CollectionInput, CompensationInput, Customer, CustomerInput, Dashboard, Delivery, DeliveryDetail,
+  DeliveryInput, DeliveryStatusInput, Dress, DressInput, DressProduction, DressProgress, DressQuery,
+  DressStageDetail, Employee, EmployeeCompensation, EmployeeInput, EmployeeUpdate, FinancialOverview,
+  InventoryTransaction, InventoryTransactionInput, LoginInput, LoginResult, Material, MaterialDetail,
+  MaterialInput, Measurement, MeasurementInput, Order, OrderDetail, OrderInput, OrderQuery, Payment,
+  PaymentInput, Payroll, PayrollInput, PayrollPeriod, PayrollStatus, PayrollSummary, ProductionAssignment,
+  ProductionStage, ReportRow, ScheduledStageInput, SizeChart, SizeChartDetail, SizeChartInput, SizeChartSize,
+  SizeChartSizeInput, Supplier, SupplierInput, Wearer, WearerInput,
 } from "@/services/types"
 
-/* Auth — /api/auth ------------------------------------------------------ */
+const get = async <T>(url: string, params?: object) => unwrap(await api.get<ApiSuccess<T>>(url, { params }))
+const post = async <T>(url: string, body?: object) => unwrap(await api.post<ApiSuccess<T>>(url, body))
+const put = async <T>(url: string, body: object) => unwrap(await api.put<ApiSuccess<T>>(url, body))
+const patch = async <T>(url: string, body: object) => unwrap(await api.patch<ApiSuccess<T>>(url, body))
+const remove = async (url: string) => void (await api.delete(url))
+
+/** Tables search and filter in the browser, so load the whole register. */
+const ALL = { limit: 500 }
 
 export const authApi = {
   /** Also stores the token, so every later request is authenticated. */
-  async login(input: LoginInput): Promise<LoginResult> {
-    const result = unwrap(await api.post<{ success: true; data: LoginResult }>("/auth/login", input))
+  async login(input: LoginInput) {
+    const result = await post<LoginResult>("/auth/login", input)
     setToken(result.token)
     return result
   },
-  /** The signed-in user. Use it to restore the session after a reload. */
-  async me(): Promise<AuthUser> {
-    return unwrap(await api.get<{ success: true; data: { user: AuthUser } }>("/auth/me")).user
-  },
+  me: async () => (await get<{ user: AuthUser }>("/auth/me")).user,
 }
-
-/* Customers — /api/customers  (WRAPPED: data.customer / data.customers) --- */
 
 export const customersApi = {
-  /** Only GET is open to every role; create/update need admin, manager or sales. */
-  async list(query: CustomerQuery = {}): Promise<Customer[]> {
-    return unwrap(await api.get<{ success: true; data: { customers: Customer[] } }>("/customers", { params: query })).customers
-  },
-  async get(customerId: number): Promise<Customer> {
-    return unwrap(await api.get<{ success: true; data: { customer: Customer } }>(`/customers/${customerId}`)).customer
-  },
-  async create(input: CustomerInput): Promise<Customer> {
-    return unwrap(await api.post<{ success: true; data: { customer: Customer } }>("/customers", input)).customer
-  },
-  /** PATCH: send only the fields that changed (at least one). */
-  async update(customerId: number, input: Partial<CustomerInput>): Promise<Customer> {
-    return unwrap(await api.patch<{ success: true; data: { customer: Customer } }>(`/customers/${customerId}`, input)).customer
-  },
+  list: async () => (await get<{ customers: Customer[] }>("/customers", ALL)).customers,
+  get: async (id: number) => (await get<{ customer: Customer }>(`/customers/${id}`)).customer,
+  create: async (input: CustomerInput) => (await post<{ customer: Customer }>("/customers", input)).customer,
+  update: async (id: number, input: CustomerInput) =>
+    (await patch<{ customer: Customer }>(`/customers/${id}`, input)).customer,
+  remove: (id: number) => remove(`/customers/${id}`),
 }
-
-/* Wearers — /api/wearers  (WRAPPED: data.wearer / data.wearers / data.measurement[s]) */
 
 export const wearersApi = {
-  /** q searches the wearer's name only. */
-  async list(query: PageQuery & { q?: string } = {}): Promise<Wearer[]> {
-    return unwrap(await api.get<{ success: true; data: { wearers: Wearer[] } }>("/wearers", { params: query })).wearers
-  },
-  async get(wearerId: number): Promise<Wearer> {
-    return unwrap(await api.get<{ success: true; data: { wearer: Wearer } }>(`/wearers/${wearerId}`)).wearer
-  },
-  async create(input: WearerInput): Promise<Wearer> {
-    return unwrap(await api.post<{ success: true; data: { wearer: Wearer } }>("/wearers", input)).wearer
-  },
-  async update(wearerId: number, input: Partial<WearerInput>): Promise<Wearer> {
-    return unwrap(await api.patch<{ success: true; data: { wearer: Wearer } }>(`/wearers/${wearerId}`, input)).wearer
-  },
-  /** Newest first. Needs admin, manager, sales or production. */
-  async measurements(wearerId: number): Promise<Measurement[]> {
-    return unwrap(
-      await api.get<{ success: true; data: { measurements: Measurement[] } }>(`/wearers/${wearerId}/measurements`),
-    ).measurements
-  },
-  async addMeasurement(wearerId: number, input: MeasurementInput): Promise<Measurement> {
-    return unwrap(
-      await api.post<{ success: true; data: { measurement: Measurement } }>(`/wearers/${wearerId}/measurements`, input),
-    ).measurement
-  },
+  list: async () => (await get<{ wearers: Wearer[] }>("/wearers", ALL)).wearers,
+  get: async (id: number) => (await get<{ wearer: Wearer }>(`/wearers/${id}`)).wearer,
+  create: async (input: WearerInput) => (await post<{ wearer: Wearer }>("/wearers", input)).wearer,
+  update: async (id: number, input: WearerInput) => (await patch<{ wearer: Wearer }>(`/wearers/${id}`, input)).wearer,
+  /** Newest first. */
+  measurements: async (id: number) =>
+    (await get<{ measurements: Measurement[] }>(`/wearers/${id}/measurements`)).measurements,
+  addMeasurement: async (id: number, input: MeasurementInput) =>
+    (await post<{ measurement: Measurement }>(`/wearers/${id}/measurements`, input)).measurement,
 }
 
-/* Catalogue — collections, articles, size charts  (NOT wrapped) ---------- */
-
 export const collectionsApi = {
-  async list(query: PageQuery & { q?: string } = {}): Promise<Collection[]> {
-    return unwrap(await api.get<{ success: true; data: Collection[] }>("/collections", { params: query }))
-  },
-  async get(collectionId: number): Promise<Collection> {
-    return unwrap(await api.get<{ success: true; data: Collection }>(`/collections/${collectionId}`))
-  },
-  async create(input: CollectionInput): Promise<Collection> {
-    return unwrap(await api.post<{ success: true; data: Collection }>("/collections", input))
-  },
-  async update(collectionId: number, input: Partial<CollectionInput>): Promise<Collection> {
-    return unwrap(await api.patch<{ success: true; data: Collection }>(`/collections/${collectionId}`, input))
-  },
+  list: () => get<Collection[]>("/collections", ALL),
+  get: (id: number) => get<Collection>(`/collections/${id}`),
+  create: (input: CollectionInput) => post<Collection>("/collections", input),
+  update: (id: number, input: CollectionInput) => patch<Collection>(`/collections/${id}`, input),
+  remove: (id: number) => remove(`/collections/${id}`),
 }
 
 export const articlesApi = {
-  /** Filter a collection's articles with { collectionId }. */
-  async list(query: ArticleQuery = {}): Promise<Article[]> {
-    return unwrap(await api.get<{ success: true; data: Article[] }>("/articles", { params: query }))
-  },
-  async get(articleId: number): Promise<Article> {
-    return unwrap(await api.get<{ success: true; data: Article }>(`/articles/${articleId}`))
-  },
-  async create(input: ArticleInput): Promise<Article> {
-    return unwrap(await api.post<{ success: true; data: Article }>("/articles", input))
-  },
-  async update(articleId: number, input: Partial<ArticleInput>): Promise<Article> {
-    return unwrap(await api.patch<{ success: true; data: Article }>(`/articles/${articleId}`, input))
-  },
+  list: (query: ArticleQuery = {}) => get<Article[]>("/articles", { ...ALL, ...query }),
+  get: (id: number) => get<Article>(`/articles/${id}`),
+  create: (input: ArticleInput) => post<Article>("/articles", input),
+  update: (id: number, input: ArticleInput) => patch<Article>(`/articles/${id}`, input),
+  remove: (id: number) => remove(`/articles/${id}`),
 }
 
 export const sizeChartsApi = {
-  /** Charts only. Sizes come from get(). Standard charts sort first. */
-  async list(query: PageQuery & { q?: string; active?: "true" | "false" } = {}): Promise<SizeChart[]> {
-    return unwrap(await api.get<{ success: true; data: SizeChart[] }>("/size-charts", { params: query }))
-  },
-  async get(sizeChartId: number): Promise<SizeChartDetail> {
-    return unwrap(await api.get<{ success: true; data: SizeChartDetail }>(`/size-charts/${sizeChartId}`))
-  },
-  async create(input: SizeChartInput): Promise<SizeChart> {
-    return unwrap(await api.post<{ success: true; data: SizeChart }>("/size-charts", input))
-  },
-  /** Only isActive can change, and only admin or manager may do it. */
-  async setActive(sizeChartId: number, input: SizeChartUpdate): Promise<SizeChart> {
-    return unwrap(await api.patch<{ success: true; data: SizeChart }>(`/size-charts/${sizeChartId}`, input))
-  },
-  /** Fails with 409 if the chart is inactive. */
-  async addSize(sizeChartId: number, input: SizeChartSizeInput): Promise<SizeChartSize> {
-    return unwrap(await api.post<{ success: true; data: SizeChartSize }>(`/size-charts/${sizeChartId}/sizes`, input))
-  },
+  /** Charts only; sizes come from get(). The standard chart sorts first. */
+  list: () => get<SizeChart[]>("/size-charts", ALL),
+  get: (id: number) => get<SizeChartDetail>(`/size-charts/${id}`),
+  create: (input: SizeChartInput) => post<SizeChart>("/size-charts", input),
+  setActive: (id: number, isActive: boolean) => patch<SizeChart>(`/size-charts/${id}`, { isActive }),
+  addSize: (id: number, input: SizeChartSizeInput) => post<SizeChartSize>(`/size-charts/${id}/sizes`, input),
+  updateSize: (id: number, sizeId: number, input: SizeChartSizeInput) =>
+    put<SizeChartSize>(`/size-charts/${id}/sizes/${sizeId}`, input),
+  removeSize: (id: number, sizeId: number) => remove(`/size-charts/${id}/sizes/${sizeId}`),
 }
-
-/* Orders — /api/orders  (NOT wrapped) ------------------------------------ */
 
 export const ordersApi = {
-  /** No totals in the result; see summariseOrder() in lib/format. */
-  async list(query: OrderQuery = {}): Promise<Order[]> {
-    return unwrap(await api.get<{ success: true; data: Order[] }>("/orders", { params: query }))
-  },
-  /** Includes dresses and payments. */
-  async get(orderId: number): Promise<OrderDetail> {
-    return unwrap(await api.get<{ success: true; data: OrderDetail }>(`/orders/${orderId}`))
-  },
-  /** Step 1 of order creation. Returns the new DRAFT order; dresses attach to its orderId. */
-  async create(input: OrderInput): Promise<Order> {
-    return unwrap(await api.post<{ success: true; data: Order }>("/orders", input))
-  },
-  /** Check canTransition() first: illegal changes come back as a bare 500. */
-  async setStatus(orderId: number, input: OrderStatusUpdate): Promise<Order> {
-    return unwrap(await api.patch<{ success: true; data: Order }>(`/orders/${orderId}/status`, input))
-  },
+  list: (query: OrderQuery = {}) => get<Order[]>("/orders", { ...ALL, ...query }),
+  get: (id: number) => get<OrderDetail>(`/orders/${id}`),
+  /** New orders are always drafts; dresses attach to the returned orderId. */
+  create: (input: OrderInput) => post<Order>("/orders", input),
+  /** sp_confirm_order */
+  confirm: (id: number) => post<OrderDetail>(`/orders/${id}/confirm`),
+  /** sp_cancel_order */
+  cancel: (id: number, reason: string) => post<OrderDetail>(`/orders/${id}/cancel`, { reason }),
 }
-
-/* Dresses — /api/dresses  (NOT wrapped) ---------------------------------- */
 
 export const dressesApi = {
-  async list(query: DressQuery = {}): Promise<Dress[]> {
-    return unwrap(await api.get<{ success: true; data: Dress[] }>("/dresses", { params: query }))
-  },
-  async get(dressId: number): Promise<DressDetail> {
-    return unwrap(await api.get<{ success: true; data: DressDetail }>(`/dresses/${dressId}`))
-  },
-  async create(input: DressInput): Promise<Dress> {
-    return unwrap(await api.post<{ success: true; data: Dress }>("/dresses", input))
-  },
-  /** Required for every dress before its order can be confirmed. */
-  async addGarmentMeasurement(dressId: number, input: GarmentMeasurementInput): Promise<GarmentMeasurement & { dressId: number }> {
-    return unwrap(
-      await api.post<{ success: true; data: GarmentMeasurement & { dressId: number } }>(`/dresses/${dressId}/measurements`, input),
-    )
-  },
+  list: (query: DressQuery = {}) => get<Dress[]>("/dresses", { ...ALL, ...query }),
+  create: (input: DressInput) => post<Dress>("/dresses", input),
+  /** Draft orders only; the database refuses afterwards. */
+  remove: (id: number) => remove(`/dresses/${id}`),
 }
 
-/* Payments — /api/payments  (NOT wrapped) -------------------------------- */
-
 export const paymentsApi = {
-  async list(query: PaymentQuery = {}): Promise<Payment[]> {
-    return unwrap(await api.get<{ success: true; data: Payment[] }>("/payments", { params: query }))
-  },
-  /** Allowed for admin, manager, sales and accounts. */
-  async create(input: PaymentInput): Promise<Payment> {
-    return unwrap(await api.post<{ success: true; data: Payment }>("/payments", input))
-  },
+  create: (input: PaymentInput) => post<Payment>("/payments", input),
+}
+
+export const productionApi = {
+  board: () => get<DressProgress[]>("/production/board"),
+  stageCatalogue: () => get<ProductionStage[]>("/production/stages"),
+  dress: (dressId: number) => get<DressProduction>(`/dresses/${dressId}/production`),
+  schedule: (dressId: number, stages: ScheduledStageInput[]) =>
+    post<unknown>(`/dresses/${dressId}/production/stages`, { stages }),
+  /** sp_start_production */
+  start: (dressId: number) => post<DressProduction>(`/dresses/${dressId}/start-production`),
+  stage: (dressStageId: number) => get<DressStageDetail>(`/production/dress-stages/${dressStageId}`),
+  setStageStatus: (dressStageId: number, status: "in_progress" | "failed" | "cancelled", notes?: string) =>
+    patch<DressStageDetail>(`/production/dress-stages/${dressStageId}/status`, { status, notes }),
+  /** sp_complete_production_stage */
+  completeStage: (dressStageId: number, resolvesStageId: number | null) =>
+    post<DressStageDetail>(`/production/dress-stages/${dressStageId}/complete`, { resolvesStageId }),
+  assign: (dressStageId: number, input: AssignmentInput) =>
+    post<AssignmentDetail>(`/production/dress-stages/${dressStageId}/assignments`, input),
+  assignments: (employeeId: number) => get<ProductionAssignment[]>("/production/assignments", { employeeId }),
+  assignment: (id: number) => get<AssignmentDetail>(`/production/assignments/${id}`),
+  setAssignmentStatus: (id: number, status: "completed" | "cancelled") =>
+    patch<AssignmentDetail>(`/production/assignments/${id}/status`, { status }),
+  startSession: (assignmentId: number) => post<AssignmentDetail>(`/production/assignments/${assignmentId}/sessions`),
+  endSession: (assignmentId: number) => post<AssignmentDetail>(`/production/assignments/${assignmentId}/sessions/end`),
+}
+
+export const employeesApi = {
+  list: () => get<Employee[]>("/employees"),
+  get: (id: number) => get<Employee>(`/employees/${id}`),
+  create: (input: EmployeeInput) => post<Employee>("/employees", input),
+  update: (id: number, input: EmployeeUpdate) => patch<Employee>(`/employees/${id}`, input),
+  compensation: (id: number) => get<EmployeeCompensation[]>(`/employees/${id}/compensation`),
+  addCompensation: (id: number, input: CompensationInput) =>
+    post<EmployeeCompensation>(`/employees/${id}/compensation`, input),
+}
+
+export const attendanceApi = {
+  list: (query: { employeeId?: number; dateFrom?: string; dateTo?: string }) =>
+    get<AttendanceRecord[]>("/attendance/summary", query),
+  get: (id: number) => get<AttendanceRecord>(`/attendance/${id}`),
+  create: (input: AttendanceInput) => post<unknown>("/attendance", input),
+  update: (id: number, input: AttendanceUpdate) => patch<unknown>(`/attendance/${id}`, input),
+}
+
+export const payrollApi = {
+  list: (query: { employeeId?: number } = {}) => get<Payroll[]>("/payroll", { ...ALL, ...query }),
+  summary: () => get<PayrollSummary>("/payroll/summary"),
+  get: (id: number) => get<Payroll>(`/payroll/${id}`),
+  /** sp_generate_weekly_payroll */
+  generate: (input: PayrollInput) => post<Payroll>("/payroll/generate", input),
+  /** sp_generate_all_weekly_payroll */
+  generateAll: (input: PayrollPeriod) => post<Payroll[]>("/payroll/generate-all", input),
+  /** sp_update_payroll_status */
+  setStatus: (id: number, status: Exclude<PayrollStatus, "draft">, notes?: string) =>
+    patch<Payroll>(`/payroll/${id}/status`, { status, notes }),
+}
+
+export const inventoryApi = {
+  materials: () => get<Material[]>("/inventory/materials"),
+  material: (id: number) => get<MaterialDetail>(`/inventory/materials/${id}`),
+  createMaterial: (input: MaterialInput) => post<Material>("/inventory/materials", input),
+  updateMaterial: (id: number, input: Omit<MaterialInput, "materialCode"> & { isActive: boolean }) =>
+    patch<Material>(`/inventory/materials/${id}`, input),
+  removeMaterial: (id: number) => remove(`/inventory/materials/${id}`),
+  transactions: (query: { materialId?: number; supplierId?: number }) =>
+    get<InventoryTransaction[]>("/inventory/transactions", { ...ALL, ...query }),
+  /** sp_record_inventory_transaction */
+  record: (input: InventoryTransactionInput) => post<InventoryTransaction>("/inventory/transactions", input),
+  suppliers: () => get<Supplier[]>("/inventory/suppliers"),
+  supplier: (id: number) => get<Supplier>(`/inventory/suppliers/${id}`),
+  createSupplier: (input: SupplierInput) => post<Supplier>("/inventory/suppliers", input),
+  updateSupplier: (id: number, input: SupplierInput & { isActive: boolean }) =>
+    patch<Supplier>(`/inventory/suppliers/${id}`, input),
+  removeSupplier: (id: number) => remove(`/inventory/suppliers/${id}`),
+}
+
+export const deliveriesApi = {
+  list: () => get<Delivery[]>("/deliveries", ALL),
+  get: (id: number) => get<DeliveryDetail>(`/deliveries/${id}`),
+  create: (input: DeliveryInput) => post<DeliveryDetail>("/deliveries", input),
+  setStatus: (id: number, input: DeliveryStatusInput) => patch<DeliveryDetail>(`/deliveries/${id}/status`, input),
+  removeItem: (id: number, dressId: number) => remove(`/deliveries/${id}/items/${dressId}`),
+}
+
+export const reportsApi = {
+  dashboard: () => get<Dashboard>("/reports/dashboard"),
+  financialOverview: () => get<FinancialOverview>("/reports/financial-overview"),
+  rows: (path: string) => get<ReportRow[]>(`/reports/${path}`, ALL),
+}
+
+export const adminApi = {
+  users: () => get<AppUser[]>("/admin/users"),
+  user: (id: number) => get<AppUser>(`/admin/users/${id}`),
+  createUser: (input: AppUserInput) => post<AppUser>("/admin/users", input),
+  updateUser: (id: number, input: AppUserInput) => put<AppUser>(`/admin/users/${id}`, input),
+  auditLog: () => get<AuditRecord[]>("/admin/audit-log", ALL),
 }

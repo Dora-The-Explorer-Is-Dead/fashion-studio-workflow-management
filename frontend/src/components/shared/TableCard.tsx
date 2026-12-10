@@ -4,15 +4,7 @@ import { Link } from "react-router-dom"
 import { StatusBadge } from "@/components/shared/StatusBadge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableFooter,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { statusLabel } from "@/lib/enums"
 
 /**
@@ -26,7 +18,7 @@ export type Column<T> = {
     key: K
     header: string
     /** "status" renders the raw enum value as a StatusBadge. */
-    as?: "status" | "checkbox"
+    as?: "status"
     /**
      * Turn the raw API value into what the cell shows, e.g. formatDate or
      * formatMoney from lib/format. Rows stay in API shape; only the cell changes.
@@ -48,13 +40,14 @@ type TableCardProps<T> = {
   rows: T[]
   /** Link for the first cell of each row. Build it from the row's integer id. */
   rowLink?: (row: T) => string
-  /**
-   * Filters the rows already loaded, in the browser. Once data comes from the
-   * API, prefer the endpoint's own `q` param (customers, wearers, collections,
-   * articles, size charts) so search covers every record, not just one page.
-   * Orders, dresses and payments have NO text search on the backend.
-   */
+  /** Filters the loaded rows in the browser. */
   searchable?: boolean
+  /** Columns that get a drop-down filter, built from the loaded rows. */
+  filters?: (keyof T & string)[]
+  /** Buttons at the end of each row. */
+  rowActions?: (row: T) => ReactNode
+  /** Controls beside the search box, e.g. a date filter. */
+  toolbar?: ReactNode
   footer?: { label: string; value: string }
   /** Shown when there are no rows at all (as opposed to no search matches). */
   emptyMessage?: string
@@ -71,10 +64,14 @@ export function TableCard<T extends object>({
   rows,
   rowLink,
   searchable,
+  filters = [],
+  rowActions,
+  toolbar,
   footer,
   emptyMessage = "No records yet",
 }: TableCardProps<T>) {
   const [query, setQuery] = useState("")
+  const [chosen, setChosen] = useState<Record<string, string>>({})
 
   // The text a user sees in a cell, so searching "in production" finds
   // "in_production" and searching "Dec" finds an ISO date.
@@ -89,23 +86,17 @@ export function TableCard<T extends object>({
   }
 
   const needle = query.trim().toLowerCase()
+  const filterColumns = columns.filter((column) => filters.includes(column.key))
+  const filtered = rows.filter((row) =>
+    filterColumns.every((column) => !chosen[column.key] || cellText(row, column) === chosen[column.key]),
+  )
   const visible = needle
-    ? rows.filter((row) => columns.some((column) => cellText(row, column).toLowerCase().includes(needle)))
-    : rows
+    ? filtered.filter((row) => columns.some((column) => cellText(row, column).toLowerCase().includes(needle)))
+    : filtered
 
   const renderCell = (row: T, column: Column<T>, index: number): ReactNode => {
     const value = row[column.key]
     if (column.as === "status") return <StatusBadge status={String(value)} />
-    if (column.as === "checkbox") {
-      return (
-        <input
-          type="checkbox"
-          aria-label={column.header}
-          defaultChecked={value === true}
-          className="size-4 accent-primary"
-        />
-      )
-    }
     const content = column.format ? applyFormat(column, row) : plainText(value) || "—"
     if (index === 0 && rowLink) {
       return (
@@ -124,16 +115,33 @@ export function TableCard<T extends object>({
     <Card>
       <CardHeader className="flex flex-wrap items-center justify-between gap-3">
         <CardTitle className="font-heading text-lg font-normal tracking-[0.12em] uppercase">{title}</CardTitle>
-        {searchable && (
-          <Input
-            type="search"
-            aria-label={`Search ${title.toLowerCase()}`}
-            placeholder="Search..."
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            className="w-full sm:w-60"
-          />
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {toolbar}
+          {filterColumns.map((column) => (
+            <select
+              key={column.key}
+              aria-label={`Filter by ${column.header.toLowerCase()}`}
+              value={chosen[column.key] ?? ""}
+              onChange={(event) => setChosen({ ...chosen, [column.key]: event.target.value })}
+              className="h-9 rounded-sm border border-input bg-card px-2 text-sm"
+            >
+              <option value="">{column.header}: all</option>
+              {[...new Set(rows.map((row) => cellText(row, column)))].sort().map((text) => (
+                <option key={text}>{text}</option>
+              ))}
+            </select>
+          ))}
+          {searchable && (
+            <Input
+              type="search"
+              aria-label={`Search ${title.toLowerCase()}`}
+              placeholder="Search..."
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              className="w-full sm:w-60"
+            />
+          )}
+        </div>
       </CardHeader>
       <CardContent>
         <Table>
@@ -142,6 +150,7 @@ export function TableCard<T extends object>({
               {columns.map((column) => (
                 <TableHead key={column.key}>{column.header}</TableHead>
               ))}
+              {rowActions && <TableHead className="sr-only">Actions</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -150,11 +159,12 @@ export function TableCard<T extends object>({
                 {columns.map((column, index) => (
                   <TableCell key={column.key}>{renderCell(row, column, index)}</TableCell>
                 ))}
+                {rowActions && <TableCell className="text-right">{rowActions(row)}</TableCell>}
               </TableRow>
             ))}
             {visible.length === 0 && (
               <TableRow>
-                <TableCell colSpan={columns.length} className="py-8 text-center text-muted-foreground">
+                <TableCell colSpan={columns.length + 1} className="py-8 text-center text-muted-foreground">
                   {rows.length === 0 ? emptyMessage : "No records match your search"}
                 </TableCell>
               </TableRow>

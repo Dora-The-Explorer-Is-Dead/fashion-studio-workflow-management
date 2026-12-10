@@ -6,15 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { AppRoutes } from "@/routes/AppRoutes"
 import { ApiError } from "@/services/api"
 
-/**
- * React Query is the data layer for the backend integration (see the usage
- * notes at the top of services/resources.ts).
- *
- * Tuned for this backend: it rate-limits the whole API to 100 requests per
- * 15 minutes per IP (backend/src/app.ts). React Query's defaults, refetching
- * on every window focus and retrying each failure 3 times, would exhaust that
- * within minutes of normal use and every screen would start failing with 429.
- */
+/** Writes refresh everything (see useAction in lib/data.ts), so reads can stay cached. */
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {

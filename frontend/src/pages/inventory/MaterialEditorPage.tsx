@@ -1,35 +1,55 @@
-import { ActionButton } from "@/components/shared/ActionButton"
 import { FormCard } from "@/components/shared/FormCard"
-import { Screen } from "@/components/shared/Screen"
+import { FormScreen } from "@/components/shared/FormScreen"
+import { QueryView } from "@/components/shared/QueryView"
+import { useLoad, useRouteId } from "@/lib/data"
+import { ACTIVE_OPTIONS } from "@/lib/enums"
+import { inventoryApi } from "@/services/resources"
 
-/*
- * Wireframe 33 — material editor. Routes: /inventory/materials/new, /inventory/materials/:materialId/edit
- *
- * BACKEND: NO ENDPOINT YET (table material). Body:
- *   materialName (<= 150), materialCode (<= 50, UNIQUE), category (<= 100, free
- *   text), colour, unitOfMeasure (<= 30, free text), reorderLevel >= 0 (up to
- *   3 decimals), description, isActive.
- * Stock is NOT a field: it comes from transactions (record an opening_stock
- * transaction for a new material).
- */
+/* Wireframe 33 — /inventory/materials/new and /inventory/materials/:materialId/edit */
 export default function MaterialEditorPage() {
+  const materialId = useRouteId("materialId")
+  const page = useLoad(["materials", materialId, "edit"], async () => (materialId ? inventoryApi.material(materialId) : null))
+
   return (
-    <Screen
-      section="Inventory"
-      title="Material editor"
-      subtitle="Create or edit material"
-      actions={<ActionButton label="Save material" to="/inventory" demoSave />}
-    >
-      <FormCard
-        fields={[
-          { label: "Material name", name: "materialName", value: "Pure Silk", required: true, maxLength: 150 },
-          { label: "Code", name: "materialCode", value: "FAB-001", required: true, maxLength: 50, hint: "Must be unique" },
-          { label: "Category", name: "category", type: "select", required: true, options: ["Fabric", "Trim"] },
-          { label: "Colour", name: "colour", value: "Ivory", maxLength: 100 },
-          { label: "Unit", name: "unitOfMeasure", type: "select", required: true, options: ["metre", "piece"] },
-          { label: "Reorder level", name: "reorderLevel", type: "number", value: "10", min: 0, step: 0.001 },
-        ]}
-      />
-    </Screen>
+    <QueryView query={page}>
+      {(material) => (
+        <FormScreen
+          section="Inventory"
+          title={material ? "Edit material" : "Add material"}
+          subtitle={material?.materialCode ?? "Stock is added afterwards, as a transaction"}
+          submitLabel="Save material"
+          success="Material saved"
+          onSubmit={async (values) => {
+            const input = {
+              materialName: values.required("materialName"),
+              category: values.required("category"),
+              colour: values.text("colour"),
+              unitOfMeasure: values.required("unitOfMeasure"),
+              reorderLevel: values.number("reorderLevel") ?? 0,
+              description: values.text("description"),
+            }
+            const saved = materialId
+              ? await inventoryApi.updateMaterial(materialId, { ...input, isActive: values.required("isActive") === "true" })
+              : await inventoryApi.createMaterial({ ...input, materialCode: values.required("materialCode") })
+            return `/inventory/materials/${saved.materialId}`
+          }}
+        >
+          <FormCard
+            fields={[
+              { label: "Material name", name: "materialName", value: material?.materialName, required: true, maxLength: 150 },
+              { label: "Code", name: "materialCode", value: material?.materialCode, required: true, maxLength: 50, disabled: Boolean(material), hint: "Unique, and fixed once created" },
+              { label: "Category", name: "category", value: material?.category, required: true, maxLength: 100, suggestions: ["Fabric", "Embellishment", "Trim", "Thread"] },
+              { label: "Colour", name: "colour", value: material?.colour ?? "", maxLength: 100 },
+              { label: "Unit", name: "unitOfMeasure", value: material?.unitOfMeasure, required: true, maxLength: 30, suggestions: ["metre", "piece", "spool"] },
+              { label: "Reorder level", name: "reorderLevel", type: "number", value: String(material?.reorderLevel ?? 0), min: 0, step: 0.001, hint: "At or below this, stock is low" },
+              ...(material
+                ? [{ label: "Status", name: "isActive", type: "select" as const, value: String(material.isActive), options: ACTIVE_OPTIONS }]
+                : []),
+              { label: "Description", name: "description", type: "textarea", value: material?.description ?? "" },
+            ]}
+          />
+        </FormScreen>
+      )}
+    </QueryView>
   )
 }

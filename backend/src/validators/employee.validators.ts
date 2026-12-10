@@ -74,7 +74,8 @@ export const createAttendanceSchema = z.object({
   employeeId: positiveId,
   attendanceDate: date.optional(),
   status: z.enum(["present", "absent", "leave", "holiday"]).default("present"),
-  checkIn: z.string().datetime().optional(),
+  checkIn: z.string().datetime({ offset: true }).optional().nullable(),
+  checkOut: z.string().datetime({ offset: true }).optional().nullable(),
   notes: z.string().trim().max(2000).optional().nullable(),
 }).superRefine((data, ctx) => {
   if (data.status === "present" && !data.checkIn) {
@@ -95,5 +96,13 @@ export const createAttendanceSchema = z.object({
 });
 
 export const checkOutSchema = z.object({
-  checkOut: z.string().datetime(),
+  checkOut: z.string().datetime({ offset: true }),
+});
+
+/** Full correction of one record. The CHECK constraints validate the times. */
+export const updateAttendanceSchema = z.object({
+  status: z.enum(["present", "absent", "leave", "holiday"]),
+  checkIn: z.string().datetime({ offset: true }).nullable(),
+  checkOut: z.string().datetime({ offset: true }).nullable(),
+  notes: z.string().trim().max(2000).nullable(),
 });

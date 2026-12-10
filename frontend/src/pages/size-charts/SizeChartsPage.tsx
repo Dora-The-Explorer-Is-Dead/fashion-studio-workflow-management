@@ -1,37 +1,39 @@
 import { ActionButton } from "@/components/shared/ActionButton"
+import { QueryView } from "@/components/shared/QueryView"
 import { Screen } from "@/components/shared/Screen"
+import { StatusBadge } from "@/components/shared/StatusBadge"
 import { TableCard } from "@/components/shared/TableCard"
-import { charts } from "@/services/mock/sizeCharts"
+import { useLoad } from "@/lib/data"
+import { activeStatus } from "@/lib/enums"
+import { sizeChartsApi } from "@/services/resources"
 
-/*
- * Wireframe 17 — size charts.
- *
- * BACKEND: sizeChartsApi.list({ q, active })  ->  GET /api/size-charts   (NOT wrapped)
- *   Standard charts sort first. The list does NOT include sizes.
- *
- * GAP: "Sizes" uses sizeCount, an extra mock field; needs a COUNT join.
- * isActive is a boolean; it is shown here as Active / Inactive text.
- */
+/* Wireframe 17 — size charts. */
 export default function SizeChartsPage() {
+  const page = useLoad(["size-charts"], sizeChartsApi.list)
+
   return (
-    <Screen
-      section="Size charts"
-      title="Size charts"
-      subtitle="Standard and reusable custom sizing"
-      actions={<ActionButton label="New chart" to="/size-charts/new" />}
-    >
-      <TableCard
-        title="Charts"
-        rows={charts}
-        columns={[
-          { key: "chartName", header: "Name" },
-          { key: "isStandard", header: "Type", format: (value) => (value ? "Standard" : "Custom") },
-          { key: "sizeCount", header: "Sizes" },
-          { key: "isActive", header: "Status", format: (value) => (value ? "Active" : "Inactive") },
-        ]}
-        rowLink={(row) => `/size-charts/${row.sizeChartId}`}
-        searchable
-      />
-    </Screen>
+    <QueryView query={page}>
+      {(charts) => (
+        <Screen
+          section="Size charts"
+          title="Size charts"
+          subtitle="Standard and reusable custom sizing"
+          actions={<ActionButton label="New chart" to="/size-charts/new" />}
+        >
+          <TableCard
+            title="Charts"
+            rows={charts}
+            columns={[
+              { key: "chartName", header: "Name" },
+              { key: "isStandard", header: "Type", format: (value) => (value ? "Standard" : "Custom") },
+              { key: "sizeCount", header: "Sizes" },
+              { key: "isActive", header: "Status", format: (value) => <StatusBadge status={activeStatus(value)} /> },
+            ]}
+            rowLink={(row) => `/size-charts/${row.sizeChartId}`}
+            searchable
+          />
+        </Screen>
+      )}
+    </QueryView>
   )
 }

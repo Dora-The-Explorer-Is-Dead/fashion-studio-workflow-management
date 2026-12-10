@@ -1,4 +1,4 @@
-import { getPool } from "../config/database.js";
+import { getPool, writeQuery } from "../config/database.js";
 import { AppError } from "../middleware/error-handler.js";
 
 import type {
@@ -12,6 +12,8 @@ interface WearerRow {
   wearer_id: number;
   full_name: string;
   notes: string | null;
+  measurement_count?: number;
+  latest_measurement_date?: string | null;
 }
 
 interface MeasurementRow {
@@ -32,6 +34,8 @@ function formatWearer(row: WearerRow) {
     wearerId: row.wearer_id,
     fullName: row.full_name,
     notes: row.notes,
+    measurementCount: row.measurement_count ?? 0,
+    latestMeasurementDate: row.latest_measurement_date ?? null,
   };
 }
 
@@ -54,7 +58,14 @@ function formatMeasurement(row: MeasurementRow) {
 
 export async function listWearers(query: WearerQuery) {
   const result = await getPool().query<WearerRow>(
-    `SELECT wearer_id, full_name, notes
+    `SELECT
+       wearer_id,
+       full_name,
+       notes,
+       (SELECT COUNT(*) FROM measurement m
+        WHERE m.wearer_id = wearer.wearer_id) AS measurement_count,
+       (SELECT MAX(m.measurement_date) FROM measurement m
+        WHERE m.wearer_id = wearer.wearer_id) AS latest_measurement_date
      FROM wearer
      WHERE (
        $1::text IS NULL
@@ -86,7 +97,7 @@ export async function getWearerById(wearerId: number) {
 }
 
 export async function createWearer(input: CreateWearerInput) {
-  const result = await getPool().query<WearerRow>(
+  const result = await writeQuery<WearerRow>(
     `INSERT INTO wearer (full_name, notes)
      VALUES ($1, $2)
      RETURNING wearer_id, full_name, notes`,
@@ -118,7 +129,7 @@ export async function updateWearer(
 
   values.push(wearerId);
 
-  const result = await getPool().query<WearerRow>(
+  const result = await writeQuery<WearerRow>(
     `UPDATE wearer
      SET ${assignments.join(", ")}
      WHERE wearer_id = $${values.length}
@@ -170,68 +181,46 @@ export async function createMeasurement(
   wearerId: number,
   input: CreateMeasurementInput,
 ) {
-  const client = await getPool().connect();
+  const result = await writeQuery<MeasurementRow>(
+    `INSERT INTO measurement (
+       wearer_id,
+       measurement_date,
+       chest,
+       waist,
+       hip,
+       shoulder,
+       sleeve_length,
+       shirt_length,
+       notes
+     )
+     VALUES (
+       $1,
+       COALESCE($2::date, CURRENT_DATE),
+       $3, $4, $5, $6, $7, $8, $9
+     )
+     RETURNING
+       measurement_id,
+       wearer_id,
+       measurement_date,
+       chest,
+       waist,
+       hip,
+       shoulder,
+       sleeve_length,
+       shirt_length,
+       notes`,
+    [
+      wearerId,
+      input.measurementDate ?? null,
+      input.chest ?? null,
+      input.waist ?? null,
+      input.hip ?? null,
+      input.shoulder ?? null,
+      input.sleeveLength ?? null,
+      input.shirtLength ?? null,
+      input.notes ?? null,
+    ],
+  );
 
-  try {
-    await client.query("BEGIN");
-
-    const wearer = await client.query(
-      "SELECT 1 FROM wearer WHERE wearer_id = $1 FOR KEY SHARE",
-      [wearerId],
-    );
-
-    if (wearer.rowCount === 0) {
-      throw new AppError(404, "Wearer not found.");
-    }
-
-    const result = await client.query<MeasurementRow>(
-      `INSERT INTO measurement (
-         wearer_id,
-         measurement_date,
-         chest,
-         waist,
-         hip,
-         shoulder,
-         sleeve_length,
-         shirt_length,
-         notes
-       )
-       VALUES (
-         $1,
-         COALESCE($2::date, CURRENT_DATE),
-         $3, $4, $5, $6, $7, $8, $9
-       )
-       RETURNING
-         measurement_id,
-         wearer_id,
-         measurement_date,
-         chest,
-         waist,
-         hip,
-         shoulder,
-         sleeve_length,
-         shirt_length,
-         notes`,
-      [
-        wearerId,
-        input.measurementDate ?? null,
-        input.chest ?? null,
-        input.waist ?? null,
-        input.hip ?? null,
-        input.shoulder ?? null,
-        input.sleeveLength ?? null,
-        input.shirtLength ?? null,
-        input.notes ?? null,
-      ],
-    );
-
-    await client.query("COMMIT");
-
-    return formatMeasurement(result.rows[0]);
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
+  return formatMeasurement(result.rows[0]);
 }
