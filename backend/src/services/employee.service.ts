@@ -226,7 +226,7 @@ export async function addCompensation(
       [employeeId],
     );
 
-    if (currentResult.rowCount > 0) {
+    if ((currentResult.rowCount ?? 0) > 0) {
       const current = currentResult.rows[0];
 
       const closeResult = await client.query(

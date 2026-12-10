@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from "express";
 import * as payrollService from "../services/payroll.service.js";
 import {
   payrollQuerySchema,
+  payrollSummaryQuerySchema,
   generatePayrollSchema,
   generateAllPayrollSchema,
   payrollStatusSchema,
@@ -66,10 +67,7 @@ export async function updatePayrollStatus(req: Request, res: Response, next: Nex
 
 export async function payrollSummary(req: Request, res: Response, next: NextFunction) {
   try {
-    const filters = payrollQuerySchema.pick({
-      from: true,
-      to: true,
-    }).parse(req.query);
+    const filters = payrollSummaryQuerySchema.parse(req.query);
 
     res.json({ data: await payrollService.getPayrollSummary(filters) });
   } catch (error) {
