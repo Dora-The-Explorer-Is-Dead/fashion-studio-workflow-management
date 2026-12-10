@@ -1,0 +1,19 @@
+import { z } from "zod";
+
+export const loginSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .email("Enter a valid email address.")
+    .max(255),
+
+  password: z
+    .string()
+    .min(1, "Password is required.")
+    .refine(
+      (password) => Buffer.byteLength(password, "utf8") <= 72,
+      "Password exceeds the supported length.",
+    ),
+});
+
+export type LoginInput = z.infer<typeof loginSchema>;
