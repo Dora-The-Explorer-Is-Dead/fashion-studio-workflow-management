@@ -11,7 +11,7 @@ A database-driven workflow management application for a custom fashion studio, d
 | Umama Muhammad | Full-stack development, database design, testing and documentation |
 | Ayaan Arif Nadeem | Full-stack development, database design, testing and documentation |
 
-Responsibilities are shared. Specific features will be assigned as development progresses.
+Responsibilities are shared.
 
 ### Business Context
 
@@ -68,20 +68,18 @@ We should prioritize correctness, clarity, maintainability, and realistic busine
 
 ## 3. Technology Stack
 
-The following stack is our proposed implementation direction. We will confirm framework choices before beginning application development.
-
 | Layer | Technology | Purpose |
 |---|---|---|
-| Database | PostgreSQL | Relational data storage, constraints, SQL functions, triggers, views |
+| Database | PostgreSQL | Data storage, constraints, procedures, functions, triggers, views |
 | Database administration | pgAdmin 4 | Database inspection and SQL development |
-| Backend | Node.js + Express | REST API and business logic |
-| Frontend | React | Web-based user interface |
+| Backend | Node.js + Express + TypeScript | REST API, login, roles and input validation |
+| Frontend | React + Vite + TypeScript | Web-based user interface |
 | Version control | Git + GitHub | Collaboration, branching, code review |
 | Editor | Visual Studio Code | Development |
 | API testing | Postman or equivalent | Testing HTTP endpoints |
 | Database driver | `pg` | PostgreSQL access from Node.js |
 
-### Proposed Architecture
+### Architecture
 
 ```text
 React Frontend
@@ -97,139 +95,51 @@ PostgreSQL Database
 
 The frontend must not connect directly to PostgreSQL.
 
-The backend will handle requests, validation, authorization where applicable, business operations, and database access.
+The backend handles requests, input validation, login, roles and database access.
 
-PostgreSQL will enforce relational constraints and support the required database-side functionality.
+PostgreSQL enforces the business rules through constraints, triggers and stored procedures, and calculates totals in views.
 
 ## 4. Repository Structure
 
-Target repository organization:
-
 ```text
 fashion-studio-workflow-management/
-│
-├── README.md
-├── .gitignore
-│
+├── README.md                  setup instructions
 ├── database/
+│   ├── fashion_studio.sql     complete script, made from the files below
 │   ├── schema.sql
-│   ├── migrations/
-│   ├── seeds/
-│   ├── functions/
-│   ├── triggers/
-│   └── views/
-│
+│   ├── views.sql
+│   ├── functions.sql
+│   ├── procedures.sql
+│   ├── triggers.sql
+│   ├── seed.sql
+│   └── demo_data.sql
 ├── backend/
-│   └── (Express application)
-│
+│   ├── src/                   Express application
+│   ├── scripts/               database setup and first administrator
+│   └── tests/
 ├── frontend/
-│   └── (React application)
-│
+│   └── src/                   React application
 └── docs/
-    ├── decisions/
-    ├── diagrams/
-    ├── testing/
-    └── reports/
+    ├── screens-and-sql.md
+    └── team_readme.md
 ```
-
-Some folders will be created only when needed.
-
-### Folder Responsibilities
-
-**`database/`**
-
-Database schema, migrations, sample data, functions, triggers, and views.
-
-**`backend/`**
-
-API endpoints, request validation, business logic, and PostgreSQL queries.
-
-**`frontend/`**
-
-Application screens, reusable UI components, forms, and API integration.
-
-**`docs/`**
-
-ERDs, technical decisions, testing evidence, API documentation, and report material.
 
 ## 5. Database Design
 
-### Initial Entity Model
+### From Milestone 1 to the Final Schema
 
-Our Milestone 1 design includes:
+Milestone 1 had eight entities and the `DressMaterial` junction table. The final schema has 26 tables:
 
-1. Customer
-2. Measurement
-3. CustomerOrder
-4. Dress
-5. Employee
-6. ProductionAssignment
-7. Material
-8. Payment
-
-It also includes the `DressMaterial` junction table for the many-to-many relationship between dresses and materials.
-
-**Important:** This is the initial model, not necessarily the final schema.
-
-We may revise relationships, attributes, and supporting tables where justified by business requirements.
-
-### Current Implementation Status
-
-| Component | Status |
+| Area | Tables |
 |---|---|
-| PostgreSQL database creation | Completed locally |
-| Customer table | Implemented and tested |
-| Measurement table | Implemented and tested |
-| Customer–Measurement foreign key | Tested |
-| Schema recreation in a separate test database | Tested |
-| CustomerOrder design | Pending review |
-| Remaining tables | Not started |
-| Backend API | Not started |
-| Frontend | Not started |
+| Sales and design | `customer`, `wearer`, `measurement`, `collection`, `article`, `size_chart`, `size_chart_size`, `customer_order`, `dress`, `dress_measurement`, `payment` |
+| Production and staff | `production_stage`, `dress_production_stage`, `production_assignment`, `employee_work_session`, `employee`, `employee_compensation`, `employee_attendance`, `employee_payroll` |
+| Stock and delivery | `material`, `supplier`, `inventory_transaction`, `delivery`, `delivery_item` |
+| Administration | `app_user`, `audit_log` |
 
-Local implementation status does not automatically mean that all changes have been merged into `main`.
+It also has 10 views, 8 stored procedures, 13 functions and 26 triggers.
 
-### Current Database Setup
-
-Create a PostgreSQL database named:
-
-```text
-fashion_studio_db
-```
-
-For a separate schema test, create:
-
-```text
-fashion_studio_test_db
-```
-
-Open the Query Tool for the appropriate database and execute:
-
-```text
-database/schema.sql
-```
-
-The initial schema should create the `customer` and `measurement` tables.
-
-To verify:
-
-```sql
-SELECT table_name
-FROM information_schema.tables
-WHERE table_schema = 'public'
-ORDER BY table_name;
-```
-
-Expected initial tables:
-
-```text
-customer
-measurement
-```
-
-The schema file creates the database structure, not the PostgreSQL database itself.
-
-Do not execute a non-idempotent schema file repeatedly against an existing populated database. We will introduce migrations for incremental changes.
+To create the database, follow the [main README](../README.md).
 
 ### Database Conventions
 
@@ -259,23 +169,21 @@ Measurements, payments, and production records may need to remain available for 
 
 A customer order may contain multiple dresses. Individual dresses may have different prices, measurements, assignments, and production statuses.
 
-We will decide exactly how to model these relationships before implementation.
-
 **Avoid storing values that can be reliably derived unless there is a clear reason.**
 
 For example, an outstanding balance can often be calculated from an order total and its payments.
 
-### Design Questions Still Open
+### Design Questions and Decisions
 
-- Can individual dresses in the same order use different measurement records?
-- Which statuses belong to orders versus individual dresses?
-- How should quality control and delivery be represented?
-- How should employee work hours and production costs be calculated?
-- How should material stock changes be recorded?
-- What should happen to production and payments when an order is cancelled?
-- Which business operations should be implemented using SQL functions or procedures?
-
-These questions must be resolved collaboratively before dependent features are implemented.
+| Question | Decision |
+|---|---|
+| Can dresses in one order use different measurements? | Yes. Each dress has its own wearer and its own measurement copy. |
+| Which statuses belong to orders and which to dresses? | Both have a status. The order follows its dresses. |
+| How are quality control and delivery represented? | Quality control is a production stage that can fail and be repeated. Deliveries have their own tables. |
+| How are work hours calculated? | From timed work sessions, totalled in views. |
+| How are stock changes recorded? | As rows in `inventory_transaction`. Stock is their sum. |
+| What happens when an order is cancelled? | `sp_cancel_order` cancels everything under it, and refuses once production has started. |
+| Which operations use procedures? | Confirming and cancelling orders, starting production, completing stages, stock movements and payroll. |
 
 ## 6. Git and GitHub Workflow
 
@@ -364,24 +272,21 @@ A successful Git merge does not guarantee that the resulting application works.
 
 ## 7. Backend Development Conventions
 
-These conventions will apply once the Express backend is initialized.
-
-### Proposed Organization
+### Organization
 
 ```text
 backend/
 └── src/
-    ├── app.js
-    ├── server.js
+    ├── app.ts
+    ├── server.ts
     ├── config/
     ├── routes/
     ├── controllers/
-    ├── services/
-    ├── repositories/
-    └── middleware/
+    ├── validators/
+    ├── services/       all SQL queries
+    ├── middleware/
+    └── utils/
 ```
-
-We can simplify this structure if the project does not need every layer.
 
 ### API Design
 
@@ -397,8 +302,6 @@ PATCH  /api/customers/:id
 DELETE /api/customers/:id
 ```
 
-These are proposed endpoint conventions, not yet implemented APIs.
-
 Use appropriate HTTP status codes and consistent JSON responses.
 
 ### Backend Rules
@@ -413,26 +316,9 @@ Use appropriate HTTP status codes and consistent JSON responses.
 
 ### Environment Variables
 
-The backend will use environment variables for database configuration.
-
-Example variable names:
-
-```text
-DB_HOST
-DB_PORT
-DB_NAME
-DB_USER
-DB_PASSWORD
-PORT
-```
-
-Actual credentials must not be committed.
-
-Provide a `.env.example` file containing placeholder values when the backend is initialized.
+Copy `backend/.env.example` to `backend/.env` and follow the [main README](../README.md). Actual credentials must not be committed.
 
 ## 8. Frontend Development Conventions
-
-These conventions will apply once React development begins.
 
 - Use functional React components.
 - Organize components by feature or responsibility.
@@ -444,7 +330,7 @@ These conventions will apply once React development begins.
 - Prefer reusable components where they genuinely reduce duplication.
 - Do not hardcode database records into production screens.
 
-We will agree on a styling approach before developing multiple screens independently.
+See the [frontend guide](../frontend/INTEGRATION.md) for the shared components.
 
 ## 9. Testing Strategy
 
@@ -523,78 +409,16 @@ A feature is complete only when:
 
 A feature can be marked **implemented locally** before it satisfies the full Definition of Done.
 
-## 11. Development Work Plan
+## 11. Development Phases
 
-### Phase 1 — Repository and Database Foundations
-
-- [x] Create GitHub repository.
-- [x] Clone repository locally.
-- [x] Establish initial folder structure.
-- [x] Create local PostgreSQL database.
-- [x] Implement Customer table.
-- [x] Implement Measurement table.
-- [x] Test constraints and foreign keys.
-- [x] Test schema recreation in a separate database.
-- [ ] Agree on team workflow and conventions.
-- [ ] Review and finalize remaining core relationships.
-- [ ] Introduce a database migration workflow.
-
-### Phase 2 — Complete Core Database
-
-- [ ] Finalize CustomerOrder and Dress models.
-- [ ] Implement Employee and ProductionAssignment.
-- [ ] Implement Material and DressMaterial.
-- [ ] Implement Payment.
-- [ ] Resolve QC, delivery, and inventory-history requirements.
-- [ ] Add appropriate constraints and indexes.
-- [ ] Create realistic seed data.
-- [ ] Test relational integrity.
-
-### Phase 3 — Database Programming
-
-- [ ] Implement required SQL functions or stored procedures.
-- [ ] Implement triggers for justified business rules.
-- [ ] Create useful database views.
-- [ ] Test normal and exceptional cases.
-- [ ] Document the purpose and behavior of each database object.
-
-### Phase 4 — Backend API
-
-- [ ] Initialize Node.js/Express application.
-- [ ] Configure PostgreSQL connection.
-- [ ] Implement customer and measurement endpoints.
-- [ ] Implement order and dress endpoints.
-- [ ] Implement employee and production endpoints.
-- [ ] Implement inventory endpoints.
-- [ ] Implement payment endpoints.
-- [ ] Add request validation and error handling.
-- [ ] Test API workflows.
-
-### Phase 5 — Frontend
-
-- [ ] Initialize React application.
-- [ ] Establish shared UI conventions.
-- [ ] Build customer management screens.
-- [ ] Build order and dress management screens.
-- [ ] Build production tracking screens.
-- [ ] Build inventory management screens.
-- [ ] Build payment management screens.
-- [ ] Integrate and test frontend with backend.
-
-### Phase 6 — Integration and Submission
-
-- [ ] Test complete business workflows.
-- [ ] Fix defects and edge cases.
-- [ ] Document SQL operations used by application screens.
-- [ ] Finalize ERD and relational schema documentation.
-- [ ] Prepare project report and screenshots.
-- [ ] Record a 2–3-minute application demonstration.
-- [ ] Verify that the project can be set up from repository instructions.
-- [ ] Complete final submission.
-
-**Course deadline: December 10, 2026.**
-
-The phases describe dependencies, not a requirement that all backend work wait until the entire database is finished. Once core database contracts are stable, backend and frontend work can proceed in parallel.
+| Phase | Result |
+|---|---|
+| 1. Repository and database foundations | Completed |
+| 2. Core database | Completed |
+| 3. Views, functions, procedures and triggers | Completed |
+| 4. Backend API | Completed |
+| 5. Frontend | Completed |
+| 6. Integration | Completed |
 
 ## 12. Task Coordination
 
@@ -624,9 +448,7 @@ Avoid both developers independently changing the same shared architecture withou
 
 ## 13. Technical Decision Log
 
-Important decisions should be recorded in `docs/decisions/`.
-
-A short decision record should contain:
+The main design decisions are in section 5. For a new one, use this format:
 
 ```text
 Title:
@@ -662,15 +484,6 @@ Do not create a formal decision record for every minor implementation detail.
 - If a design changes, update its dependent code and documentation.
 
 The goal is not merely to divide tasks. Both team members should understand the overall system well enough to explain, maintain, and extend it.
-
-## 15. Current Next Steps
-
-1. Review this README together.
-2. Confirm the proposed technology stack and conventions.
-3. Review the remaining database design, starting with CustomerOrder and Dress.
-4. Decide how measurements, production status, and delivery relate to individual dresses.
-5. Implement the agreed database structures.
-6. Divide subsequent development tasks based on stable interfaces.
 
 ---
 
