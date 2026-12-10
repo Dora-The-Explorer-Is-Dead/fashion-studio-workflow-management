@@ -1,63 +1,128 @@
-
 # Fashion Studio Workflow Management System
 
-A database-driven application for managing customers, custom clothing orders, production workflows, inventory, and payments.
+A database-driven application for a custom fashion studio. It manages customers, measurements, orders, production, inventory, payments, payroll and deliveries.
 
-**Course:** CS 341 — Database Systems, Fall 2026  
-**Team:** Umama Muhammad and Ayaan Arif Nadeem  
-**Deadline:** December 10, 2026
+**Course:** CS 341 Database Systems, Fall 2026, IBA Karachi  
+**Team:** Ayaan Arif Nadeem (30546) and Umama Muhammad (30599)  
+**Built with:** PostgreSQL, Node.js, Express, React and TypeScript
 
-## Team Development Handbook
+## What you need
 
-All contributors should read our [Team Development Handbook](docs/team_readme.md) before starting development.
+- [PostgreSQL](https://www.postgresql.org/download/) 16 or newer, with pgAdmin
+- [Node.js](https://nodejs.org/) 22 or newer
+- An internet connection the first time, to install packages
 
-The handbook covers:
-- Project scope and objectives
-- Technology stack and architecture
-- Database design conventions
-- Git and GitHub workflow
-- Coding and testing practices
-- Development roadmap and responsibilities
-- Team coordination and technical decisions
+## Step 1: Create the database
 
-## Run it locally
+1. In pgAdmin, right-click **Databases** → **Create** → **Database**.
+2. Name it `fashion_studio_dev` and save.
+3. Click the new database, then open **Tools** → **Query Tool**.
+4. Open `database/fashion_studio.sql` and press **F5**.
 
-You need Node.js 22+ and PostgreSQL 16+, with an empty database named `fashion_studio_dev`.
+This one script creates the tables, views, functions, procedures and triggers, then adds sample data and demo logins. Run it once, on an empty database. A few low-stock `WARNING` messages are expected, because the sample data triggers the stock rule.
+
+To check it, run this query. It should return 6 orders:
+
+```sql
+SELECT * FROM v_order_payment_summary;
+```
+
+## Step 2: Start the backend
+
+Open a terminal in the project folder:
 
 ```bash
-# 1. Backend: http://localhost:5000
 cd backend
 npm install
-cp .env.example .env        # then set DATABASE_URL, JWT_SECRET and DEMO_PASSWORD
-npm run db:setup -- --demo  # builds the database and loads demo data
-npm run dev
+```
 
-# 2. Frontend, in a second terminal: http://localhost:5173
-cd frontend
-npm install
-cp .env.example .env.local
+Make a copy of `backend/.env.example` named `.env`, in the same folder. In `.env`, change:
+
+| Setting | Value |
+|---|---|
+| `DATABASE_URL` | Replace `YOUR_PASSWORD` with your PostgreSQL password. If your username, port or database name is different, change those too. |
+| `JWT_SECRET` | Any random text of at least 32 characters |
+
+If your password contains a symbol such as `@`, `#`, `/` or `:`, write it in encoded form: `%40`, `%23`, `%2F` or `%3A`.
+
+Then start it, and leave this terminal open:
+
+```bash
 npm run dev
 ```
 
-Sign in with your `DEMO_PASSWORD` as `admin@studio.test`, or as `manager@`, `sales@`, `production@`, `inventory@` or `accounts@studio.test` to see each role.
+## Step 3: Start the frontend
 
-- `npm run db:setup` refuses to touch a database that already has tables. Add `--reset` to **erase it** and start again.
-- Without demo data, run `npm run db:setup`, then create the first account with `npm run admin:create`.
-- To build the database by hand, run the files in `database/` in this order: `schema`, `views`, `functions`, `procedures`, `triggers`, `seed`, and optionally `demo_data`.
+Make a copy of `frontend/.env.example` named `.env.local`, in the same folder. It needs no changes.
 
-## How it fits together
+Open a second terminal in the project folder:
 
-Business rules live in PostgreSQL. The Express API checks the request format and the user's role, then calls a procedure, reads a view, or lets a trigger accept or refuse the change.
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
-- [Screens and the SQL behind them](docs/screens-and-sql.md)
-- [Frontend guide](frontend/INTEGRATION.md)
+Open <http://localhost:5173>.
 
-## Tests
+## Step 4: Sign in
 
-With the backend running (the workflow test writes records, so use a development database):
+The password for every demo account is `StudioDemo2026`.
+
+| Email | Role |
+|---|---|
+| `admin@studio.test` | Administrator: everything, including users and the audit log |
+| `manager@studio.test` | Manager |
+| `sales@studio.test` | Sales |
+| `production@studio.test` | Production |
+| `inventory@studio.test` | Inventory |
+| `accounts@studio.test` | Accounts |
+
+These accounts and all sample records are fictional and for local use only.
+
+## If something goes wrong
+
+| Problem | What to do |
+|---|---|
+| `password authentication failed` | Check the password in `DATABASE_URL`. |
+| `database "fashion_studio_dev" does not exist` | Do step 1, or correct the name in `DATABASE_URL`. |
+| `relation "customer" already exists` | The script was already run on this database. Use a new empty one. |
+| The sign-in page cannot reach the server | Check that the backend terminal is still running on port 5000, and that `frontend/.env.local` exists. Restart the frontend after creating it. |
+| Invalid email or password | Check that `DATABASE_URL` names the database you created in step 1. |
+
+## Creating the database from the terminal
+
+This does the same as step 1, after `npm install` and `.env` are ready. Create the empty database and set `DEMO_PASSWORD` in `.env` first. That becomes the password for the demo accounts.
 
 ```bash
 cd backend
-TEST_ADMIN_EMAIL=admin@studio.test TEST_ADMIN_PASSWORD=<DEMO_PASSWORD> npm run test:smoke
-TEST_ADMIN_EMAIL=admin@studio.test TEST_ADMIN_PASSWORD=<DEMO_PASSWORD> npm run test:workflow
+npm run db:setup -- --demo
+```
+
+- To start again, use `npm run db:setup -- --reset --demo`. **This erases the database named in `.env`.**
+- For a database without sample data, use `npm run db:setup`. Then set the three `BOOTSTRAP_ADMIN_` values in `.env` and run `npm run admin:create`.
+
+## Project structure
+
+| Folder | Contents |
+|---|---|
+| `database/` | `fashion_studio.sql` is the complete script. The other files are its parts: `schema`, `views`, `functions`, `procedures`, `triggers`, `seed` and `demo_data`. |
+| `backend/` | Express API. All SQL queries are in `src/services/`. |
+| `frontend/` | React application |
+| `docs/` | Project documentation |
+
+Business rules live in PostgreSQL. The API checks the request format and the user's role, then calls a procedure, reads a view, or lets a trigger accept or refuse the change.
+
+- [Screens and the SQL behind them](docs/screens-and-sql.md)
+- [Frontend guide](frontend/INTEGRATION.md)
+- [Team development handbook](docs/team_readme.md)
+
+## Tests
+
+Start the backend first. The workflow test adds records, so use a development database. The smoke test expects it to be named `fashion_studio_dev`. In Git Bash, macOS or Linux:
+
+```bash
+cd backend
+TEST_ADMIN_EMAIL=admin@studio.test TEST_ADMIN_PASSWORD=StudioDemo2026 npm run test:smoke
+TEST_ADMIN_EMAIL=admin@studio.test TEST_ADMIN_PASSWORD=StudioDemo2026 npm run test:workflow
 ```
